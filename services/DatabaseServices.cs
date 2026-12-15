@@ -238,7 +238,9 @@ namespace DadPlanner2.Services
                         PreviousProgMotility INTEGER DEFAULT 0,
                         PreviousMorphology INTEGER DEFAULT 0,
                         PreviousPhLevel REAL DEFAULT 0,
-                        PreviousNotes TEXT DEFAULT ''
+                        PreviousNotes TEXT DEFAULT '',
+                        PreviousLabReportBlob BLOB,
+                        PreviousLabReportFileName TEXT
                     );
                     CREATE TABLE IF NOT EXISTS Settings (Key TEXT PRIMARY KEY, Value TEXT);
                     INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('min_threshold', '24'), ('max_threshold', '72'), ('include_notes_in_report', 'False');
@@ -288,6 +290,19 @@ namespace DadPlanner2.Services
                 }
             }
 
+            using (var createHistoryCmd = db.CreateCommand())
+            {
+                createHistoryCmd.CommandText = @"
+                    CREATE TABLE IF NOT EXISTS LogEditHistory (
+                        Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                        LogId INTEGER NOT NULL,
+                        EditedAt INTEGER NOT NULL,
+                        Summary TEXT NOT NULL,
+                        PreviousNotes TEXT DEFAULT ''
+                    )";
+                createHistoryCmd.ExecuteNonQuery();
+            }
+
             string[] historyColumns = {
                 "ALTER TABLE LogEditHistory ADD COLUMN PreviousTimestamp INTEGER DEFAULT 0",
                 "ALTER TABLE LogEditHistory ADD COLUMN PreviousMode TEXT DEFAULT 'Maintenance'",
@@ -302,7 +317,9 @@ namespace DadPlanner2.Services
                 "ALTER TABLE LogEditHistory ADD COLUMN PreviousProgMotility INTEGER DEFAULT 0",
                 "ALTER TABLE LogEditHistory ADD COLUMN PreviousMorphology INTEGER DEFAULT 0",
                 "ALTER TABLE LogEditHistory ADD COLUMN PreviousPhLevel REAL DEFAULT 0",
-                "ALTER TABLE LogEditHistory ADD COLUMN PreviousNotes TEXT DEFAULT ''"
+                "ALTER TABLE LogEditHistory ADD COLUMN PreviousNotes TEXT DEFAULT ''",
+                "ALTER TABLE LogEditHistory ADD COLUMN PreviousLabReportBlob BLOB",
+                "ALTER TABLE LogEditHistory ADD COLUMN PreviousLabReportFileName TEXT"
             };
 
             foreach (var stmt in historyColumns)
@@ -337,7 +354,7 @@ namespace DadPlanner2.Services
                 SELECT Id, Timestamp, IFNULL(Mode, 'Maintenance'), IFNULL(Volume, 'Normal'),
                 IFNULL(ReleaseCount, 1), IFNULL(VolumeConfidence, 'Unknown'),
                 IFNULL(HeatFlag, 0), IFNULL(Supplements, '{}'), IFNULL(Concentration, 0), 
-                IFNULL(Motility, 0), IFNULL(Morphology, 0), LabReportFileName, 
+                IFNULL(Motility, 0), IFNULL(Morphology, 0), LabReportBlob, LabReportFileName,
                 IFNULL(ClinicalVol, 0.0), IFNULL(ProgMotility, 0), IFNULL(PhLevel, 0.0),
                 IFNULL(Notes, '')
                 FROM Logs ORDER BY Timestamp DESC";
@@ -360,10 +377,11 @@ namespace DadPlanner2.Services
                     Motility = Convert.ToInt32(reader.GetValue(9)),
                     Morphology = Convert.ToInt32(reader.GetValue(10)),
                     HasPdf = !reader.IsDBNull(11),
-                    ClinicalVol = Convert.ToDouble(reader.GetValue(12)),
-                    ProgMotility = Convert.ToInt32(reader.GetValue(13)),
-                    PhLevel = Convert.ToDouble(reader.GetValue(14)),
-                    Notes = reader.GetString(15)
+                    LabReportFileName = reader.IsDBNull(12) ? null : reader.GetString(12),
+                    ClinicalVol = Convert.ToDouble(reader.GetValue(13)),
+                    ProgMotility = Convert.ToInt32(reader.GetValue(14)),
+                    PhLevel = Convert.ToDouble(reader.GetValue(15)),
+                    Notes = reader.GetString(16)
                 });
             }
             return logs;
@@ -382,7 +400,7 @@ namespace DadPlanner2.Services
             cmd.ExecuteNonQuery();
         }
 
-        public void UpdateLog(LogRecord log, string? fileName = null, byte[]? pdfBlob = null)
+        public void UpdateLog(LogRecord log, string? fileName = null, byte[]? pdfBlob = null, bool replacePdf = false)
         {
             using var db = CreateConnection();
             using var transaction = db.BeginTransaction();
@@ -398,7 +416,7 @@ namespace DadPlanner2.Services
                            IFNULL(ClinicalVol, 0), IFNULL(Concentration, 0),
                            IFNULL(Motility, 0), IFNULL(ProgMotility, 0),
                            IFNULL(Morphology, 0), IFNULL(PhLevel, 0),
-                           IFNULL(Notes, '')
+                           IFNULL(Notes, ''), LabReportBlob, LabReportFileName
                     FROM Logs WHERE Id = $id";
                 previousCmd.Parameters.AddWithValue("$id", log.Id);
                 using var previousReader = previousCmd.ExecuteReader();
@@ -411,6 +429,9 @@ namespace DadPlanner2.Services
                     int previousReleaseCount = Convert.ToInt32(previousReader.GetValue(3));
                     string previousConfidence = previousReader.GetString(4);
                     string previousNotes = previousReader.GetString(13);
+                    bool previousHasPdf = !previousReader.IsDBNull(14);
+                    string? previousFileName = previousReader.IsDBNull(15) ? null : previousReader.GetString(15);
+                    byte[]? previousBlob = previousHasPdf ? previousReader.GetFieldValue<byte[]>(14) : null;
 
                     if (!string.Equals(previousMode, log.Mode, StringComparison.Ordinal))
                         changes.Add($"mode from {previousMode} to {log.Mode}");
@@ -422,6 +443,18 @@ namespace DadPlanner2.Services
                         changes.Add($"confidence from {previousConfidence} to {log.VolumeConfidence}");
                     if (!string.Equals(previousNotes, log.Notes, StringComparison.Ordinal))
                         changes.Add($"notes updated");
+                    if (replacePdf || pdfBlob != null)
+                    {
+                        bool incomingHasPdf = pdfBlob != null;
+                        if (!previousHasPdf && incomingHasPdf)
+                            changes.Add("lab report added");
+                        else if (previousHasPdf && !incomingHasPdf)
+                            changes.Add("lab report removed");
+                        else if (previousHasPdf && incomingHasPdf &&
+                                 (!string.Equals(previousFileName, fileName, StringComparison.Ordinal) ||
+                                  previousBlob == null || !previousBlob.SequenceEqual(pdfBlob)))
+                            changes.Add("lab report updated");
+                    }
 
                     historySummary = changes.Count == 0
                         ? "No tracked session fields changed"
@@ -436,13 +469,14 @@ namespace DadPlanner2.Services
                     (LogId, EditedAt, Summary, PreviousTimestamp, PreviousMode, PreviousVolume,
                      PreviousReleaseCount, PreviousVolumeConfidence, PreviousHeatFlag, PreviousSupplements,
                      PreviousClinicalVol, PreviousConcentration, PreviousMotility, PreviousProgMotility,
-                     PreviousMorphology, PreviousPhLevel, PreviousNotes)
+                     PreviousMorphology, PreviousPhLevel, PreviousNotes,
+                     PreviousLabReportBlob, PreviousLabReportFileName)
                 SELECT $id, $editedAt, $summary, Timestamp, IFNULL(Mode, 'Maintenance'),
                        IFNULL(Volume, 'Normal'), IFNULL(ReleaseCount, 1),
                        IFNULL(VolumeConfidence, 'Unknown'), IFNULL(HeatFlag, 0),
                        IFNULL(Supplements, '{}'), IFNULL(ClinicalVol, 0), IFNULL(Concentration, 0),
                        IFNULL(Motility, 0), IFNULL(ProgMotility, 0), IFNULL(Morphology, 0),
-                       IFNULL(PhLevel, 0), IFNULL(Notes, '')
+                       IFNULL(PhLevel, 0), IFNULL(Notes, ''), LabReportBlob, LabReportFileName
                 FROM Logs WHERE Id = $id";
             historyCmd.Parameters.AddWithValue("$id", log.Id);
             historyCmd.Parameters.AddWithValue("$editedAt", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
@@ -451,7 +485,9 @@ namespace DadPlanner2.Services
 
             using var cmd = db.CreateCommand();
             cmd.Transaction = transaction;
-            string updateBlob = pdfBlob != null ? ", LabReportFileName = $fname, LabReportBlob = $blob" : "";
+            string updateBlob = replacePdf || pdfBlob != null
+                ? ", LabReportFileName = $fname, LabReportBlob = $blob"
+                : "";
             cmd.CommandText = $@"
                 UPDATE Logs SET 
                     Timestamp = $ts, Mode = $mode, Volume = $vol, ReleaseCount = $count, VolumeConfidence = $confidence,
@@ -476,7 +512,8 @@ namespace DadPlanner2.Services
                 SELECT Id, LogId, EditedAt, Summary, PreviousTimestamp, PreviousMode, PreviousVolume,
                        PreviousReleaseCount, PreviousVolumeConfidence, PreviousHeatFlag, PreviousSupplements,
                        PreviousClinicalVol, PreviousConcentration, PreviousMotility, PreviousProgMotility,
-                       PreviousMorphology, PreviousPhLevel, PreviousNotes
+                       PreviousMorphology, PreviousPhLevel, PreviousNotes,
+                       PreviousLabReportBlob, PreviousLabReportFileName
                 FROM LogEditHistory
                 WHERE LogId = $logId
                 ORDER BY EditedAt DESC, Id DESC";
@@ -502,7 +539,10 @@ namespace DadPlanner2.Services
                     PreviousMotility = Convert.ToInt32(reader.GetValue(13)),
                     PreviousProgMotility = Convert.ToInt32(reader.GetValue(14)),
                     PreviousMorphology = Convert.ToInt32(reader.GetValue(15)),
-                    PreviousPhLevel = Convert.ToDouble(reader.GetValue(16))
+                    PreviousPhLevel = Convert.ToDouble(reader.GetValue(16)),
+                    PreviousNotes = reader.GetString(17),
+                    PreviousLabReportBlob = reader.IsDBNull(18) ? null : (byte[])reader.GetValue(18),
+                    PreviousLabReportFileName = reader.IsDBNull(19) ? null : reader.GetString(19)
                 });
             }
             return history;
@@ -516,7 +556,8 @@ namespace DadPlanner2.Services
                 SELECT LogId, PreviousTimestamp, PreviousMode, PreviousVolume, PreviousReleaseCount,
                        PreviousVolumeConfidence, PreviousHeatFlag, PreviousSupplements,
                        PreviousClinicalVol, PreviousConcentration, PreviousMotility,
-                       PreviousProgMotility, PreviousMorphology, PreviousPhLevel, PreviousNotes
+                       PreviousProgMotility, PreviousMorphology, PreviousPhLevel, PreviousNotes,
+                       PreviousLabReportBlob, PreviousLabReportFileName
                 FROM LogEditHistory WHERE Id = $id";
             cmd.Parameters.AddWithValue("$id", historyId);
             using var reader = cmd.ExecuteReader();
@@ -530,7 +571,10 @@ namespace DadPlanner2.Services
                 ClinicalVol = Convert.ToDouble(reader.GetValue(8)), Concentration = Convert.ToInt32(reader.GetValue(9)),
                 Motility = Convert.ToInt32(reader.GetValue(10)), ProgMotility = Convert.ToInt32(reader.GetValue(11)),
                 Morphology = Convert.ToInt32(reader.GetValue(12)), PhLevel = Convert.ToDouble(reader.GetValue(13)),
-                Notes = reader.GetString(14)
+                Notes = reader.GetString(14),
+                LabReportFileName = reader.IsDBNull(16) ? null : reader.GetString(16),
+                LabReportBlob = reader.IsDBNull(15) ? null : reader.GetFieldValue<byte[]>(15),
+                HasPdf = !reader.IsDBNull(15)
             };
         }
 
@@ -769,7 +813,8 @@ namespace DadPlanner2.Services
                 "PreviousSupplements TEXT DEFAULT '{}'", "PreviousClinicalVol REAL DEFAULT 0",
                 "PreviousConcentration INTEGER DEFAULT 0", "PreviousMotility INTEGER DEFAULT 0",
                 "PreviousProgMotility INTEGER DEFAULT 0", "PreviousMorphology INTEGER DEFAULT 0",
-                "PreviousPhLevel REAL DEFAULT 0", "PreviousNotes TEXT DEFAULT ''"
+                "PreviousPhLevel REAL DEFAULT 0", "PreviousNotes TEXT DEFAULT ''",
+                "PreviousLabReportBlob BLOB", "PreviousLabReportFileName TEXT"
             };
             foreach (var column in columns)
             {

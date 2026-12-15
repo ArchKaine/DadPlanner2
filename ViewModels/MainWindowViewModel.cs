@@ -1187,7 +1187,7 @@ namespace DadPlanner2.ViewModels
                 return;
             }
 
-            _dbService.UpdateLog(restored);
+            _dbService.UpdateLog(restored, restored.LabReportFileName, restored.LabReportBlob, replacePdf: true);
             _dbService.MarkDirty();
             CloseEditLog();
             LoadData();

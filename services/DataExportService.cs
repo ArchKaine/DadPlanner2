@@ -34,7 +34,7 @@ public sealed class DataExportService
 
         using (var writer = new StreamWriter(csvPath))
         {
-            writer.WriteLine("Id,Timestamp,Date,Mode,Volume,ReleaseCount,VolumeConfidence,HeatFlag,Supplements,ClinicalVol,Concentration,Motility,ProgMotility,Morphology,PhLevel,HasPdf,AbstinenceHours,WhoCompliance,ThermalStage");
+            writer.WriteLine("Id,Timestamp,Date,Mode,Volume,ReleaseCount,VolumeConfidence,HeatFlag,Supplements,ClinicalVol,Concentration,Motility,ProgMotility,Morphology,PhLevel,Notes,HasPdf,AbstinenceHours,WhoCompliance,ThermalStage");
 
             for (int i = 0; i < logs.Count; i++)
             {
@@ -77,6 +77,7 @@ public sealed class DataExportService
                     log.ProgMotility,
                     log.Morphology,
                     log.PhLevel.ToString(CultureInfo.InvariantCulture),
+                    CsvEscape(log.Notes),
                     log.HasPdf,
                     abstinenceStr,
                     CsvEscape(whoComplianceStr),
@@ -91,7 +92,7 @@ public sealed class DataExportService
 
         using (var historyWriter = new StreamWriter(historyCsvPath))
         {
-            historyWriter.WriteLine("Id,LogId,EditedAt,Date,Summary");
+            historyWriter.WriteLine("Id,LogId,EditedAt,Date,Summary,PreviousNotes,PreviousLabReportFileName,PreviousHasPdf");
             foreach (var entry in history)
             {
                 int sepIdx = entry.DisplayText.IndexOf(" - ", StringComparison.Ordinal);
@@ -102,7 +103,10 @@ public sealed class DataExportService
                     entry.LogId,
                     entry.EditedAt,
                     CsvEscape(datePart),
-                    CsvEscape(entry.Summary)));
+                    CsvEscape(entry.Summary),
+                    CsvEscape(entry.PreviousNotes),
+                    CsvEscape(entry.PreviousLabReportFileName ?? ""),
+                    entry.PreviousHasPdf));
             }
         }
 

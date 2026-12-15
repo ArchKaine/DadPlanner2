@@ -28,6 +28,10 @@ namespace DadPlanner2.Models
         public double PhLevel { get; set; } = 0.0;
         public string Notes { get; set; } = "";
         public bool HasPdf { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? LabReportFileName { get; set; }
+        [System.Text.Json.Serialization.JsonIgnore]
+        public byte[]? LabReportBlob { get; set; }
 
         public string DisplayDate => DateTimeOffset.FromUnixTimeSeconds(Timestamp).ToLocalTime().ToString("MMM dd yyyy, HH:mm");
 

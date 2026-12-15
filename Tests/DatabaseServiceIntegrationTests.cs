@@ -103,6 +103,45 @@ public sealed class DatabaseServiceIntegrationTests
     }
 
     [TestMethod]
+    public void RestoreEditHistory_RestoresAndCanClearLabPdfSnapshot()
+    {
+        var service = new DatabaseService(_testDirectory);
+
+        service.InsertLog(
+            new LogRecord { Timestamp = 1000, Volume = "Normal", Notes = "Before PDF" },
+            "before.pdf",
+            new byte[] { 1, 2, 3 });
+        var withPdf = service.GetAllLogs().Single();
+        withPdf.Volume = "High";
+        service.UpdateLog(withPdf);
+
+        var pdfHistory = service.GetLogEditHistory(withPdf.Id).Single();
+        Assert.AreEqual("Before PDF", pdfHistory.PreviousNotes);
+        Assert.IsTrue(pdfHistory.PreviousHasPdf);
+        Assert.AreEqual("before.pdf", pdfHistory.PreviousLabReportFileName);
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, pdfHistory.PreviousLabReportBlob);
+
+        var restoredPdf = service.RestoreLogFromHistory(pdfHistory.Id)!;
+        service.UpdateLog(restoredPdf, restoredPdf.LabReportFileName, restoredPdf.LabReportBlob, replacePdf: true);
+        Assert.IsTrue(service.GetAllLogs().Single().HasPdf);
+
+        service.InsertLog(new LogRecord { Timestamp = 2000, Volume = "Low" });
+        var withoutPdf = service.GetAllLogs().Single(log => log.Timestamp == 2000);
+        withoutPdf.Notes = "Before attachment";
+        service.UpdateLog(withoutPdf);
+
+        var withoutPdfHistory = service.GetLogEditHistory(withoutPdf.Id).Single();
+        Assert.IsFalse(withoutPdfHistory.PreviousHasPdf);
+
+        service.UpdateLog(withoutPdf, "added.pdf", new byte[] { 9 });
+        Assert.IsTrue(service.GetAllLogs().Single(log => log.Id == withoutPdf.Id).HasPdf);
+
+        var restoredClear = service.RestoreLogFromHistory(withoutPdfHistory.Id)!;
+        service.UpdateLog(restoredClear, restoredClear.LabReportFileName, restoredClear.LabReportBlob, replacePdf: true);
+        Assert.IsFalse(service.GetAllLogs().Single(log => log.Id == withoutPdf.Id).HasPdf);
+    }
+
+    [TestMethod]
     public void TestMode_SeedsMultiReleaseSessionsWithConfidenceValues()
     {
         var service = new DatabaseService(_testDirectory);
@@ -220,6 +259,34 @@ public sealed class DatabaseServiceIntegrationTests
         Assert.IsTrue(File.Exists(exports.HistoryJsonPath));
         Assert.IsTrue(File.Exists(exports.HistoryCsvPath));
         StringAssert.Contains(File.ReadAllText(exports.HistoryCsvPath), "Id,LogId,EditedAt,Date,Summary");
+    }
+
+    [TestMethod]
+    public void ExportData_IncludesNotesAndEditHistorySnapshotsInCsv()
+    {
+        var service = new DatabaseService(_testDirectory);
+        service.InsertLog(new LogRecord
+        {
+            Timestamp = 1000,
+            Volume = "Normal",
+            Notes = "note, with \"quotes\"\nand newline"
+        });
+        var log = service.GetAllLogs().Single();
+        log.Volume = "High";
+        log.Notes = "updated notes";
+        service.UpdateLog(log);
+
+        string exportDirectory = Path.Combine(_testDirectory, "exports");
+        var exports = service.ExportData(exportDirectory);
+        string csv = File.ReadAllText(exports.CsvPath);
+        string historyCsv = File.ReadAllText(exports.HistoryCsvPath);
+        string historyJson = File.ReadAllText(exports.HistoryJsonPath);
+
+        StringAssert.Contains(csv, "Notes,HasPdf");
+        StringAssert.Contains(csv, "\"updated notes\"");
+        StringAssert.Contains(historyCsv, "PreviousNotes,PreviousLabReportFileName,PreviousHasPdf");
+        StringAssert.Contains(historyCsv, "\"note, with \"\"quotes\"\"\nand newline\"");
+        StringAssert.Contains(historyJson, "\"PreviousNotes\"");
     }
 
     [TestMethod]

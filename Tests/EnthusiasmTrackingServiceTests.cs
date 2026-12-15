@@ -25,7 +25,7 @@ public sealed class EnthusiasmTrackingServiceTests
         var result = _service.Calculate(logs, EnthusiasmPeriod.Rolling14Days, today, today, 24);
 
         Assert.AreEqual(1, result.Points.Count);
-        Assert.AreEqual(1.7, result.Points[0].Score, 0.0001);
+        Assert.AreEqual(2.1, result.Points[0].Score, 0.0001);
         Assert.AreEqual(14, result.TargetScore, 0.0001);
         Assert.AreEqual("14-Day Enthusiasm", result.Label);
     }
@@ -45,8 +45,8 @@ public sealed class EnthusiasmTrackingServiceTests
         var result = _service.Calculate(logs, EnthusiasmPeriod.Daily, today, today.AddDays(1), 24);
 
         Assert.AreEqual(2, result.Points.Count);
-        Assert.AreEqual(1.8, result.Points[0].Score, 0.0001);
-        Assert.AreEqual(1.0, result.Points[1].Score, 0.0001);
+        Assert.AreEqual(2.5, result.Points[0].Score, 0.0001);
+        Assert.AreEqual(0.0, result.Points[1].Score, 0.0001);
         Assert.AreEqual(1, result.TargetScore, 0.0001);
     }
 
@@ -83,7 +83,7 @@ public sealed class EnthusiasmTrackingServiceTests
         Assert.AreEqual(2, result.Points.Count);
         Assert.AreEqual(new DateTime(2024, 2, 1), result.Points[0].Date);
         Assert.AreEqual(1.4, result.Points[0].Score, 0.0001);
-        Assert.AreEqual(1.3, result.Points[1].Score, 0.0001);
+        Assert.AreEqual(1.7, result.Points[1].Score, 0.0001);
         Assert.AreEqual(31, result.TargetScore, 0.0001);
     }
 

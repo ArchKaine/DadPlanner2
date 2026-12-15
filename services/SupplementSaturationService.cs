@@ -125,7 +125,7 @@ namespace DadPlanner2.Services
             int suppCount = releaseEvents.Count(l => HasSupplement(l, cleanKey));
             double proportion = releaseCount == 0 ? 0.0 : (double)suppCount / releaseCount;
 
-            bool isFreqSaturated = releaseCount >= 2 && proportion >= 0.5;
+            bool isFreqSaturated = releaseCount > 0 && proportion >= 0.5;
             double kineticLevel = CalculatePharmacokineticLevel(windowLogs, targetTimestamp, cleanKey, profile.HalfLifeDays, daysBack);
 
             bool finalIsSaturated = isFreqSaturated || kineticLevel >= 0.50;

@@ -29,7 +29,7 @@ public sealed class ReportDocumentServiceTests
     public void Generate_WritesPdfToRequestedPath()
     {
         string outputPath = Path.Combine(_testDirectory, "Baseline_Summary.pdf");
-        var reportData = new ReportDataService().Create(Array.Empty<LogRecord>(), 1_700_000_000);
+        var reportData = new ReportDataService().Create(Array.Empty<LogRecord>(), 1_700_000_000, userTotalVolume: 0);
 
         new ReportDocumentService().Generate(reportData, outputPath);
 

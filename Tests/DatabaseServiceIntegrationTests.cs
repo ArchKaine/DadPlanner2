@@ -94,11 +94,11 @@ public sealed class DatabaseServiceIntegrationTests
     {
         var service = new DatabaseService(_testDirectory);
         service.SaveThresholdSettings(18.5, 80.25);
-        service.SaveSupplementsState(true, false, true, false);
+        service.SaveSupplementsState(true, false, true, false, true, 20);
         service.SetAppointment(1_700_000_000);
 
         Assert.AreEqual((18.5, 80.25), service.GetThresholdSettings());
-        Assert.AreEqual((true, false, true, false), service.GetSupplementsState());
+        Assert.AreEqual((true, false, true, false, true, 20), service.GetSupplementsState());
         Assert.AreEqual(1_700_000_000L, service.GetAppointment());
     }
 

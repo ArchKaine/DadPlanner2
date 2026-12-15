@@ -87,7 +87,45 @@ public sealed class TelemetryAnalysisServiceTests
 
         Assert.AreEqual(1.5, result.CurrentHours);
         Assert.IsNull(result.AverageGapHours);
-        Assert.AreEqual(21, _service.CalculateFrequencyPerWeek(new[] { session }, now));
+        Assert.AreEqual(0.7, _service.CalculateFrequencyPerWeek(new[] { session }, now), 0.01);
+    }
+
+    [TestMethod]
+    public void CalculateRecoveryCalibration_UsesObservedOutcomesAndEmpiricalPercentiles()
+    {
+        const long start = 1_000_000;
+        var logs = new[]
+        {
+            Log(start, "Low"),
+            Log(start + (12 * 3600), "Low"),
+            Log(start + (36 * 3600), "Normal"),
+            Log(start + (72 * 3600), "High"),
+            Log(start + (120 * 3600), "Normal")
+        };
+
+        var result = _service.CalculateRecoveryCalibration(logs);
+
+        Assert.IsTrue(result.IsValid);
+        Assert.AreEqual(3, result.SuccessfulSampleCount);
+        Assert.AreEqual(30, result.FloorHours, 0.01);
+        Assert.AreEqual(44.4, result.CeilingHours, 0.01);
+    }
+
+    [TestMethod]
+    public void CalculateRecoveryCalibration_RequiresThreeObservedSuccessfulIntervals()
+    {
+        const long start = 1_000_000;
+        var logs = new[]
+        {
+            Log(start, "Normal"),
+            Log(start + (24 * 3600), "Normal", volumeConfidence: VolumeConfidence.Estimated),
+            Log(start + (48 * 3600), "High", volumeConfidence: VolumeConfidence.Unknown)
+        };
+
+        var result = _service.CalculateRecoveryCalibration(logs);
+
+        Assert.IsFalse(result.IsValid);
+        Assert.AreEqual(0, result.SuccessfulSampleCount);
     }
 
     // ==========================================
@@ -264,12 +302,14 @@ public sealed class TelemetryAnalysisServiceTests
         int heatFlag = 0,
         string mode = "Maintenance",
         int concentration = 0,
-        int motility = 0)
+        int motility = 0,
+        VolumeConfidence volumeConfidence = VolumeConfidence.Observed)
     {
         return new LogRecord
         {
             Timestamp = timestamp,
             Volume = volume,
+            VolumeConfidence = volumeConfidence,
             HeatFlag = heatFlag,
             Mode = mode,
             Concentration = concentration,

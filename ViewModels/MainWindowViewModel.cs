@@ -1240,45 +1240,21 @@ namespace DadPlanner2.ViewModels
         [RelayCommand]
         private void AutoCalibrate()
         {
-            if (Logs.Count < 2) { ShowAlert("Error", "Not enough data. Keep logging!"); return; }
-
-            var releaseLogs = Logs.Where(l => l.Volume != "None" && l.Volume != "N/A" && l.Mode != "Daily Dose").OrderBy(l => l.Timestamp).ToList();
-            var uncompromisedLogs = new List<LogRecord>();
-            foreach (var l in releaseLogs) { long shadowWindow = l.Timestamp - (74 * 24 * 3600); if (!Logs.Any(x => x.Timestamp >= shadowWindow && x.Timestamp < l.Timestamp && x.HeatFlag >= 2)) uncompromisedLogs.Add(l); }
-            if (uncompromisedLogs.Count < 2) { ShowAlert("Error", "Not enough uncompromised release data points to calibrate."); return; }
-
-            var validGaps = new List<double>(); var allGaps = new List<double>();
-            for (int i = 0; i < uncompromisedLogs.Count - 1; i++) { double gap = (uncompromisedLogs[i + 1].Timestamp - uncompromisedLogs[i].Timestamp) / 3600.0; allGaps.Add(gap); if ((uncompromisedLogs[i + 1].Mode == "Maintenance" || uncompromisedLogs[i + 1].Mode == "Clinical-Lab") && (uncompromisedLogs[i + 1].Volume == "Normal" || uncompromisedLogs[i + 1].Volume == "High")) validGaps.Add(gap); }
-            if (validGaps.Count == 0) { ShowAlert("Error", "No successful uncompromised recoveries recorded yet."); return; }
-
-            double roundedMin = Math.Round(validGaps.Average(), 1); 
-            double meanAll = allGaps.Average(); 
-            double stdDev = Math.Sqrt(allGaps.Sum(val => Math.Pow(val - meanAll, 2)) / allGaps.Count);
-            double recommendedMax = Math.Round(meanAll + stdDev, 1); 
-            if (recommendedMax > 120.0) recommendedMax = 120.0;
-
-            // --- LAB-DRIVEN CALIBRATION ENGINE ---
-            var latestLab = Logs.Where(l => l.Mode == "Clinical-Lab" && l.Concentration > 0).OrderByDescending(l => l.Timestamp).FirstOrDefault();
-            string labFeedback = "";
-            
-            if (latestLab != null)
+            var calibration = _telemetryAnalysis.CalculateRecoveryCalibration(Logs);
+            if (!calibration.IsValid)
             {
-                // WHO Criteria for sub-optimal: < 15M/mL conc, < 40% tot motility, < 32% prog motility
-                if (latestLab.Concentration < 15 || latestLab.ProgMotility < 32 || latestLab.Motility < 40)
-                {
-                    roundedMin = Math.Round(roundedMin * 1.15, 1); // +15% penalty extension
-                    labFeedback = "\n\n[LAB CALIBRATION] Recent sub-optimal clinical metrics (WHO criteria) applied a +15% extension to the minimum recovery floor.";
-                }
-                // Optimal turnover criteria
-                else if (latestLab.Concentration >= 40 && latestLab.ProgMotility >= 50)
-                {
-                    roundedMin = Math.Round(roundedMin * 0.90, 1); // -10% bonus reduction
-                    labFeedback = "\n\n[LAB CALIBRATION] Recent pristine clinical metrics applied a -10% reduction to the minimum recovery floor.";
-                }
+                ShowAlert(
+                    "Calibration Needs More Data",
+                    $"Need at least 3 uncompromised successful recovery intervals, confirmed by observed volume, with enough spread to derive distinct thresholds. Found {calibration.SuccessfulSampleCount} qualifying intervals.");
+                return;
             }
-            // -------------------------------------
 
-            ShowAlert("Auto-Calibrate", $"Calibration Complete.\n(Thermal Shadow events excluded)\n\n[FLOOR] Minimum recovery gap: {roundedMin} hours.{labFeedback}\n[CEILING] Max endurance: {recommendedMax} hours.\n\nUpdate your threshold settings?", () => { MinHours = roundedMin; MaxHours = recommendedMax; SaveSettings(); });
+            double recommendedMin = Math.Round(calibration.FloorHours, 1);
+            double recommendedMax = Math.Round(calibration.CeilingHours, 1);
+            ShowAlert(
+                "Auto-Calibrate",
+                $"Recommendations are based on {calibration.SuccessfulSampleCount} successful intervals confirmed by observed volume. Thermal-shadow-affected intervals are excluded, and estimated or unknown volumes do not count as successful outcomes.\n\n[FLOOR] 25th percentile of successful intervals: {recommendedMin} hours.\n[CEILING] 90th percentile of observed intervals: {recommendedMax} hours.\n\nUpdate your threshold settings?",
+                () => { MinHours = recommendedMin; MaxHours = recommendedMax; SaveSettings(); });
         }
 
         [RelayCommand]

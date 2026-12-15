@@ -27,6 +27,14 @@ namespace DadPlanner2.Services
         public double ProgressToPeak { get; set; }
     }
 
+    public sealed class RecoveryCalibration
+    {
+        public bool IsValid { get; init; }
+        public int SuccessfulSampleCount { get; init; }
+        public double FloorHours { get; init; }
+        public double CeilingHours { get; init; }
+    }
+
     public class ThermalShadowDetails
     {
         public bool IsActive { get; set; }
@@ -54,6 +62,80 @@ namespace DadPlanner2.Services
     public class TelemetryAnalysisService
     {
         public const int ThermalShadowDays = 74;
+        private const int MinimumCalibrationSamples = 3;
+
+        public RecoveryCalibration CalculateRecoveryCalibration(IEnumerable<LogRecord> logs)
+        {
+            ArgumentNullException.ThrowIfNull(logs);
+
+            var logList = logs.ToList();
+            var releaseLogs = logList
+                .Where(l => l.Mode != "Daily Dose" && l.Volume != "None" && l.Volume != "N/A")
+                .OrderBy(l => l.Timestamp)
+                .ToList();
+            var successfulGaps = new List<double>();
+            var observedGaps = new List<double>();
+
+            for (int i = 1; i < releaseLogs.Count; i++)
+            {
+                var previous = releaseLogs[i - 1];
+                var current = releaseLogs[i];
+                double gapHours = (current.Timestamp - previous.Timestamp) / 3600.0;
+                if (gapHours <= 0 ||
+                    !IsUncompromisedRelease(previous, logList) ||
+                    !IsUncompromisedRelease(current, logList))
+                {
+                    continue;
+                }
+
+                observedGaps.Add(gapHours);
+                if ((current.Mode == "Maintenance" || current.Mode == "Clinical-Lab") &&
+                    current.VolumeConfidence == VolumeConfidence.Observed &&
+                    (current.Volume == "Normal" || current.Volume == "High"))
+                {
+                    successfulGaps.Add(gapHours);
+                }
+            }
+
+            if (successfulGaps.Count < MinimumCalibrationSamples)
+            {
+                return new RecoveryCalibration { SuccessfulSampleCount = successfulGaps.Count };
+            }
+
+            double floorHours = Percentile(successfulGaps, 0.25);
+            double ceilingHours = Percentile(observedGaps, 0.90);
+            if (ceilingHours <= floorHours)
+            {
+                return new RecoveryCalibration { SuccessfulSampleCount = successfulGaps.Count };
+            }
+
+            return new RecoveryCalibration
+            {
+                IsValid = true,
+                SuccessfulSampleCount = successfulGaps.Count,
+                FloorHours = floorHours,
+                CeilingHours = ceilingHours
+            };
+        }
+
+        private static bool IsUncompromisedRelease(LogRecord log, IReadOnlyCollection<LogRecord> logs)
+        {
+            long shadowWindow = log.Timestamp - (ThermalShadowDays * 24L * 3600L);
+            return !logs.Any(candidate =>
+                candidate.Timestamp >= shadowWindow &&
+                candidate.Timestamp < log.Timestamp &&
+                candidate.HeatFlag >= 2);
+        }
+
+        private static double Percentile(IEnumerable<double> values, double percentile)
+        {
+            var sorted = values.OrderBy(value => value).ToList();
+            double position = (sorted.Count - 1) * percentile;
+            int lowerIndex = (int)Math.Floor(position);
+            int upperIndex = (int)Math.Ceiling(position);
+            double fraction = position - lowerIndex;
+            return sorted[lowerIndex] + ((sorted[upperIndex] - sorted[lowerIndex]) * fraction);
+        }
 
         public RecoveryMetrics CalculateRecoveryMetrics(
             IEnumerable<LogRecord> logs,

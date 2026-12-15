@@ -20,7 +20,7 @@ public sealed class ReportDataServiceTests
             new LogRecord { Timestamp = now - 12 * 3600, Mode = "Playtime", Volume = "None" }
         };
 
-        var report = new ReportDataService().Create(logs, now);
+        var report = new ReportDataService().Create(logs, now, userTotalVolume: 30);
 
         Assert.AreEqual(3, report.Logs.Count);
         Assert.AreEqual(2, report.GapData.Count);
@@ -35,7 +35,7 @@ public sealed class ReportDataServiceTests
     [TestMethod]
     public void Create_EmptyLogsReturnsSafeDefaults()
     {
-        var report = new ReportDataService().Create(Array.Empty<LogRecord>(), 1_700_000_000);
+        var report = new ReportDataService().Create(Array.Empty<LogRecord>(), 1_700_000_000, userTotalVolume: 0);
 
         Assert.IsEmpty(report.Logs);
         Assert.IsEmpty(report.GapData);

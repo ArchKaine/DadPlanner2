@@ -32,6 +32,7 @@ namespace DadPlanner2.ViewModels
         private readonly ClinicalDeltaService _clinicalDelta = new();
         private readonly PharmacokineticService _pkService = new();
         private readonly UIRefreshService _uiRefresh = new();
+        private readonly GitHubUpdateService _updateService = new();
         private int _tickCount = 0;
 
         public Action<LogRecord>? RequestScrollToLog;
@@ -57,6 +58,8 @@ namespace DadPlanner2.ViewModels
 
         [ObservableProperty] private bool _isHelpOpen;
         [ObservableProperty] private bool _isSettingsOpen;
+        [ObservableProperty] private bool _isCheckingForUpdates;
+        [ObservableProperty] private string _updateStatus = "Updates are checked only when requested.";
         [ObservableProperty] private bool _isManualLogOpen;
         [ObservableProperty] private bool _isEditLogOpen;
         [ObservableProperty] private bool _isAlertOpen;
@@ -357,6 +360,34 @@ namespace DadPlanner2.ViewModels
         [RelayCommand] private void OpenBiometrics() { IsBiometricsOpen = true; CloseSettings(); }
         [RelayCommand] private void CloseBiometrics() => IsBiometricsOpen = false;
         [RelayCommand] private void ConfirmAlert() { _alertConfirmAction?.Invoke(); IsAlertOpen = false; }
+
+        private bool CanCheckForUpdates() => !IsCheckingForUpdates;
+
+        [RelayCommand(CanExecute = nameof(CanCheckForUpdates))]
+        private async Task CheckForUpdates()
+        {
+            IsCheckingForUpdates = true;
+            CheckForUpdatesCommand.NotifyCanExecuteChanged();
+            UpdateStatus = "Checking GitHub...";
+            try
+            {
+                UpdateResult result = await _updateService.CheckAndUpdateAsync(Environment.ProcessId);
+                UpdateStatus = result.Message;
+                if (result.RestartRequired &&
+                    Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+                    desktop.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                UpdateStatus = "Update check failed.";
+                ShowAlert("Update Failed", ex.Message);
+            }
+            finally
+            {
+                IsCheckingForUpdates = false;
+                CheckForUpdatesCommand.NotifyCanExecuteChanged();
+            }
+        }
         
         [RelayCommand] 
         private void ToggleTestMode() 

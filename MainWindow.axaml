@@ -962,7 +962,8 @@
         <!-- SETTINGS MODAL -->
         <Border IsVisible="{Binding IsSettingsOpen}" Background="#B2000000" ZIndex="100">
             <Border Background="#1e1e1e" BorderBrush="#444" BorderThickness="1" CornerRadius="8" Width="550" Padding="25" VerticalAlignment="Center" HorizontalAlignment="Center" BoxShadow="0 10 30 0 #A8000000">
-                <StackPanel Spacing="20">
+                <ScrollViewer MaxHeight="700" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="20">
                     <Grid>
                         <TextBlock Text="Configuration &amp; Analytics" FontSize="20" FontWeight="Bold" Foreground="White"/>
                         <Button Content="[X]" Command="{Binding CloseSettingsCommand}" Background="Transparent" Foreground="#888" HorizontalAlignment="Right"/>
@@ -1028,8 +1029,15 @@
                         <TextBlock Text="System automatically retains the last 10 backups on exit." FontSize="10" Foreground="#888"/>
                     </StackPanel>
 
+                    <StackPanel Spacing="6">
+                        <TextBlock Text="Software Updates" FontWeight="Bold"/>
+                        <Button Content="Check &amp; Install GitHub Update" Command="{Binding CheckForUpdatesCommand}" Background="#546e7a" Foreground="White" HorizontalAlignment="Stretch"/>
+                        <TextBlock Text="{Binding UpdateStatus}" TextWrapping="Wrap" FontSize="10" Foreground="#aaa"/>
+                    </StackPanel>
+
                     <Button Content="{Binding IsTestModeActive, StringFormat='{}Toggle Sandbox Mode (Currently: {0})'}" Command="{Binding ToggleTestModeCommand}" Background="#555" Foreground="White" HorizontalAlignment="Stretch"/>
-                </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
             </Border>
         </Border>
 

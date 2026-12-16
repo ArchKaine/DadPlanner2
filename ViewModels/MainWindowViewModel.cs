@@ -99,6 +99,10 @@ namespace DadPlanner2.ViewModels
         [ObservableProperty] private string _hudAvg = "--";
         [ObservableProperty] private string _hudMax = "--";
         [ObservableProperty] private string _hudFrequency = "--";
+        [ObservableProperty] private string _readinessCardStatus = "NO DATA";
+        [ObservableProperty] private string _readinessCardDetail = "Log readiness scores to begin tracking.";
+        [ObservableProperty] private string _cadenceCardStatus = "--";
+        [ObservableProperty] private string _cadenceCardDetail = "Behavioral cadence appears after two release logs.";
         
         [ObservableProperty] private DateTime? _appointmentDate;
         [ObservableProperty] private TimeSpan? _appointmentTime;
@@ -149,6 +153,7 @@ namespace DadPlanner2.ViewModels
         [ObservableProperty] private bool _tadalafilActive;
         [ObservableProperty] private int _tadalafilDose = 10;
         [ObservableProperty] private string _selectedNotes = "";
+        [ObservableProperty] private int _selectedReadinessIndex;
         
         public bool ShowClinicalFields => SelectedMode == "Clinical-Lab";
         [ObservableProperty] private double? _clinicalVol;
@@ -172,6 +177,7 @@ namespace DadPlanner2.ViewModels
         [ObservableProperty] private bool _manualTadalafil;
         [ObservableProperty] private int _manualTadalafilDose = 10;
         [ObservableProperty] private string _manualNotes = "";
+        [ObservableProperty] private int _manualReadinessIndex;
         
         public bool ShowManualClinicalFields => ManualMode == "Clinical-Lab";
         [ObservableProperty] private double? _manualClinicalVol;
@@ -198,6 +204,7 @@ namespace DadPlanner2.ViewModels
         [ObservableProperty] private bool _editTadalafil;
         [ObservableProperty] private int _editTadalafilDose = 10;
         [ObservableProperty] private string _editNotes = "";
+        [ObservableProperty] private int _editReadinessIndex;
         
         public bool ShowEditClinicalFields => EditMode == "Clinical-Lab";
         [ObservableProperty] private double? _editClinicalVol;
@@ -351,7 +358,7 @@ namespace DadPlanner2.ViewModels
         [RelayCommand] private void CloseHelp() => IsHelpOpen = false;
         [RelayCommand] private void OpenSettings() => IsSettingsOpen = true;
         [RelayCommand] private void CloseSettings() => IsSettingsOpen = false;
-        [RelayCommand] private void OpenManualLog() => IsManualLogOpen = true;
+        [RelayCommand] private void OpenManualLog() { ManualReadinessIndex = 0; IsManualLogOpen = true; }
         [RelayCommand] private void CloseManualLog() => IsManualLogOpen = false;
         [RelayCommand] private void CloseEditLog() => IsEditLogOpen = false;
         [RelayCommand] private void CloseAlert() => IsAlertOpen = false;
@@ -1095,6 +1102,7 @@ namespace DadPlanner2.ViewModels
             int tDose = TadalafilActive ? TadalafilDose : 0;
             string supps = $"{{\"zinc\":{(ZincActive ? 1 : 0)},\"maca\":{(MacaActive ? 1 : 0)},\"vitD\":{(VitDActive ? 1 : 0)},\"vitC\":{(VitCActive ? 1 : 0)},\"tadalafil\":{tDose}}}";
             long timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var (readinessScore, isPhysicallyReady) = GetReadinessFields(SelectedReadinessIndex);
 
             var log = new LogRecord 
             { 
@@ -1106,7 +1114,9 @@ namespace DadPlanner2.ViewModels
                 HeatFlag = SelectedHeat,
                 Supplements = supps, 
                 ClinicalVol = 0, Concentration = 0, Motility = 0, ProgMotility = 0, Morphology = 0, PhLevel = 0, 
-                Notes = SelectedNotes 
+                Notes = SelectedNotes,
+                ReadinessScore = readinessScore,
+                IsPhysicallyReady = isPhysicallyReady
             };
 
             _dbService.InsertLog(log); 
@@ -1115,6 +1125,7 @@ namespace DadPlanner2.ViewModels
 
             LoadData(); 
             SelectedNotes = ""; 
+            SelectedReadinessIndex = 0;
             DatabaseService.ShowNotification("Supplements Tracked", "Daily dose recorded without resetting recovery telemetry.");
         }
 
@@ -1172,8 +1183,9 @@ namespace DadPlanner2.ViewModels
 
             int z = ManualZinc ? 1 : 0, m = ManualMaca ? 1 : 0, d = ManualVitD ? 1 : 0, c = ManualVitC ? 1 : 0, tDose = ManualTadalafil ? ManualTadalafilDose : 0;
             var confidence = ManualMode == "Baby-Making" ? VolumeConfidence.Estimated : ManualVolumeConfidence;
+            var (readinessScore, isPhysicallyReady) = GetReadinessFields(ManualReadinessIndex);
 
-            var newLog = new LogRecord { Timestamp = ts, Mode = ManualMode, Volume = ManualVolume, ReleaseCount = ManualReleaseCount, VolumeConfidence = confidence, HeatFlag = ManualHeat, Supplements = $"{{\"zinc\":{z},\"maca\":{m},\"vitD\":{d},\"vitC\":{c},\"tadalafil\":{tDose}}}", ClinicalVol = ManualClinicalVol ?? 0.0, Concentration = ManualConcentration ?? 0, Motility = ManualMotility ?? 0, ProgMotility = ManualProgMotility ?? 0, Morphology = ManualMorphology ?? 0, PhLevel = ManualPhLevel ?? 0.0, Notes = ManualNotes };
+            var newLog = new LogRecord { Timestamp = ts, Mode = ManualMode, Volume = ManualVolume, ReleaseCount = ManualReleaseCount, VolumeConfidence = confidence, HeatFlag = ManualHeat, Supplements = $"{{\"zinc\":{z},\"maca\":{m},\"vitD\":{d},\"vitC\":{c},\"tadalafil\":{tDose}}}", ClinicalVol = ManualClinicalVol ?? 0.0, Concentration = ManualConcentration ?? 0, Motility = ManualMotility ?? 0, ProgMotility = ManualProgMotility ?? 0, Morphology = ManualMorphology ?? 0, PhLevel = ManualPhLevel ?? 0.0, Notes = ManualNotes, ReadinessScore = readinessScore, IsPhysicallyReady = isPhysicallyReady };
             
             _dbService.InsertLog(newLog, ManualLabFileName, _manualLabFileData);
             _dbService.MarkDirty();
@@ -1196,6 +1208,7 @@ namespace DadPlanner2.ViewModels
             int parsedTadDose = ParseTadalafilDose(log.Supplements);
             EditTadalafil = parsedTadDose > 0;
             EditTadalafilDose = parsedTadDose > 0 ? parsedTadDose : 10;
+            EditReadinessIndex = log.ReadinessScore ?? (log.IsPhysicallyReady == true ? 4 : log.IsPhysicallyReady == false ? 2 : 0);
             
             EditClinicalVol = log.ClinicalVol > 0 ? log.ClinicalVol : null; EditConcentration = log.Concentration > 0 ? log.Concentration : null; EditMotility = log.Motility > 0 ? log.Motility : null; EditProgMotility = log.ProgMotility > 0 ? log.ProgMotility : null; EditMorphology = log.Morphology > 0 ? log.Morphology : null; EditPhLevel = log.PhLevel > 0 ? log.PhLevel : null;
             EditNotes = log.Notes ?? "";
@@ -1248,8 +1261,9 @@ namespace DadPlanner2.ViewModels
 
             int z = EditZinc ? 1 : 0, m = EditMaca ? 1 : 0, d = EditVitD ? 1 : 0, c = EditVitC ? 1 : 0, tDose = EditTadalafil ? EditTadalafilDose : 0;
             var confidence = EditMode == "Baby-Making" ? VolumeConfidence.Estimated : EditVolumeConfidence;
+            var (readinessScore, isPhysicallyReady) = GetReadinessFields(EditReadinessIndex);
 
-            var updatedLog = new LogRecord { Id = EditId, Timestamp = ts, Mode = EditMode, Volume = EditVolume, ReleaseCount = EditReleaseCount, VolumeConfidence = confidence, HeatFlag = EditHeat, Supplements = $"{{\"zinc\":{z},\"maca\":{m},\"vitD\":{d},\"vitC\":{c},\"tadalafil\":{tDose}}}", ClinicalVol = EditClinicalVol ?? 0.0, Concentration = EditConcentration ?? 0, Motility = EditMotility ?? 0, ProgMotility = EditProgMotility ?? 0, Morphology = EditMorphology ?? 0, PhLevel = EditPhLevel ?? 0.0, Notes = EditNotes };
+            var updatedLog = new LogRecord { Id = EditId, Timestamp = ts, Mode = EditMode, Volume = EditVolume, ReleaseCount = EditReleaseCount, VolumeConfidence = confidence, HeatFlag = EditHeat, Supplements = $"{{\"zinc\":{z},\"maca\":{m},\"vitD\":{d},\"vitC\":{c},\"tadalafil\":{tDose}}}", ClinicalVol = EditClinicalVol ?? 0.0, Concentration = EditConcentration ?? 0, Motility = EditMotility ?? 0, ProgMotility = EditProgMotility ?? 0, Morphology = EditMorphology ?? 0, PhLevel = EditPhLevel ?? 0.0, Notes = EditNotes, ReadinessScore = readinessScore, IsPhysicallyReady = isPhysicallyReady };
             
             _dbService.UpdateLog(updatedLog, EditLabFileName, _editLabFileData);
             _dbService.MarkDirty();
@@ -1777,6 +1791,51 @@ namespace DadPlanner2.ViewModels
             {
                 double eventsPerWeek = _telemetryAnalysis.CalculateFrequencyPerWeek(releaseLogs, now);
                 HudFrequency = $"{eventsPerWeek:F1}/wk";
+            }
+
+            UpdateDualTrackCards(now);
+        }
+
+        private void UpdateDualTrackCards(long now)
+        {
+            var metrics = _telemetryAnalysis.AnalyzeDualTrack(Logs, now);
+            if (metrics.HasRecentCheckIn && metrics.RecentReadinessScore == 3)
+            {
+                ReadinessCardStatus = "REPORTED UNSURE";
+                ReadinessCardDetail = $"Self-check 3/5 • Logged {DateTimeOffset.FromUnixTimeSeconds(metrics.LatestCheckInTimestamp!.Value).ToLocalTime():MMM d, h:mm tt}";
+            }
+            else if (metrics.HasRecentCheckIn && metrics.RecentReportedReadiness.HasValue)
+            {
+                ReadinessCardStatus = metrics.RecentReportedReadiness.Value ? "REPORTED READY" : "REPORTED NOT READY";
+                if (metrics.RecentReadinessScore.HasValue)
+                    ReadinessCardDetail = $"Self-check {metrics.RecentReadinessScore}/5 • Logged {DateTimeOffset.FromUnixTimeSeconds(metrics.LatestCheckInTimestamp!.Value).ToLocalTime():MMM d, h:mm tt}";
+                else
+                    ReadinessCardDetail = $"Self-reported check-in • Logged {DateTimeOffset.FromUnixTimeSeconds(metrics.LatestCheckInTimestamp!.Value).ToLocalTime():MMM d, h:mm tt}";
+            }
+            else if (metrics.HasReadinessEstimate)
+            {
+                ReadinessCardStatus = metrics.IsPhysicallyReady
+                    ? "EST. READY"
+                    : $"~{metrics.RemainingRecoveryHours:F1}h TO FLOOR";
+                ReadinessCardDetail = $"Observed rebound floor {metrics.EstimatedReadyHours:F1}h • {metrics.ReadinessSampleCount} samples (estimate)";
+            }
+            else
+            {
+                ReadinessCardStatus = "NO BASELINE";
+                ReadinessCardDetail = "Log 3 readiness check-ins or observed Normal/High outcomes.";
+            }
+
+            if (metrics.HasBehavioralData)
+            {
+                CadenceCardStatus = $"{metrics.TypicalCadenceHours:F1}h ± {metrics.CadenceSpreadHours:F1}h";
+                CadenceCardDetail = metrics.HasReadinessEstimate
+                    ? $"Behavioral cadence • ~{metrics.VoluntaryReserveHours:F1}h reserve • {metrics.ReleasesPerWeek30d:F1}/wk"
+                    : $"Behavioral cadence • {metrics.ReleasesPerWeek30d:F1}/wk";
+            }
+            else
+            {
+                CadenceCardStatus = "--";
+                CadenceCardDetail = "Behavioral cadence appears after two release logs.";
             }
         }
 
@@ -2367,7 +2426,14 @@ namespace DadPlanner2.ViewModels
             if (point.Index >= 0 && point.Index < releaseLogs.Count) { var log = releaseLogs[point.Index]; SelectedLog = log; RequestScrollToLog?.Invoke(log); }
         }
 
-        private void ClearForm() { SelectedVolume = "Normal"; SelectedReleaseCount = 1; SelectedVolumeConfidence = VolumeConfidence.Observed; SelectedHeat = 0; ClinicalVol = null; Concentration = null; Motility = null; ProgMotility = null; Morphology = null; PhLevel = null; SelectedNotes = ""; }  
+        private static (int? Score, bool? IsReady) GetReadinessFields(int index)
+        {
+            int? score = index is >= 1 and <= 5 ? index : null;
+            bool? isReady = score >= 4 ? true : score <= 2 ? false : null;
+            return (score, isReady);
+        }
+
+        private void ClearForm() { SelectedVolume = "Normal"; SelectedReleaseCount = 1; SelectedVolumeConfidence = VolumeConfidence.Observed; SelectedHeat = 0; ClinicalVol = null; Concentration = null; Motility = null; ProgMotility = null; Morphology = null; PhLevel = null; SelectedNotes = ""; SelectedReadinessIndex = 0; }
         private void SetupChartAxes() { XAxes = new[] { new Axis { LabelsPaint = new SolidColorPaint(SKColors.Gray) } }; YAxes = new[] { new Axis { Name = "Gap (Hrs)", LabelsPaint = new SolidColorPaint(SKColors.Gray) } }; VolumeXAxes = new[] { new Axis { LabelsPaint = new SolidColorPaint(SKColors.Gray) } }; }
     }
 

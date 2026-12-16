@@ -128,6 +128,68 @@ public sealed class TelemetryAnalysisServiceTests
         Assert.AreEqual(0, result.SuccessfulSampleCount);
     }
 
+    [TestMethod]
+    public void AnalyzeDualTrack_SeparatesObservedReadinessFloorFromBehavioralCadence()
+    {
+        const long start = 1_000_000;
+        var logs = new[]
+        {
+            Log(start, "Normal"),
+            Log(start + (24 * 3600), "Normal"),
+            Log(start + (72 * 3600), "Normal"),
+            Log(start + (120 * 3600), "High")
+        };
+
+        var result = _service.AnalyzeDualTrack(logs, start + (132 * 3600));
+
+        Assert.IsTrue(result.HasReadinessEstimate);
+        Assert.AreEqual(36, result.EstimatedReadyHours, 0.01);
+        Assert.AreEqual(3, result.ReadinessSampleCount);
+        Assert.IsFalse(result.IsPhysicallyReady);
+        Assert.AreEqual(24, result.RemainingRecoveryHours, 0.01);
+        Assert.IsTrue(result.HasBehavioralData);
+        Assert.AreEqual(48, result.TypicalCadenceHours, 0.01);
+        Assert.AreEqual(0, result.CadenceSpreadHours, 0.01);
+        Assert.AreEqual(12, result.VoluntaryReserveHours, 0.01);
+    }
+
+    [TestMethod]
+    public void AnalyzeDualTrack_UsesFreshSelfReportForCurrentStatus()
+    {
+        const long now = 2_000_000;
+        var release = Log(now - (8 * 3600), "Normal");
+        var checkIn = Log(now - (2 * 3600), "None", mode: "Daily Dose");
+        checkIn.ReadinessScore = 5;
+        checkIn.IsPhysicallyReady = true;
+
+        var result = _service.AnalyzeDualTrack(new[] { release, checkIn }, now);
+
+        Assert.AreEqual("Self-reported check-in", result.ReadinessSource);
+        Assert.IsTrue(result.LatestReportedReadiness);
+        Assert.AreEqual(5, result.LatestReadinessScore);
+        Assert.AreEqual(checkIn.Timestamp, result.LatestCheckInTimestamp);
+        Assert.AreEqual(0, result.RemainingRecoveryHours);
+    }
+
+    [TestMethod]
+    public void AnalyzeDualTrack_ExcludesLongVoluntaryGapsFromReadinessEstimate()
+    {
+        const long start = 3_000_000;
+        var logs = new[]
+        {
+            Log(start, "Normal"),
+            Log(start + (100 * 3600), "Normal"),
+            Log(start + (200 * 3600), "High"),
+            Log(start + (300 * 3600), "Normal")
+        };
+
+        var result = _service.AnalyzeDualTrack(logs, start + (301 * 3600));
+
+        Assert.IsFalse(result.HasReadinessEstimate);
+        Assert.IsTrue(result.HasBehavioralData);
+        Assert.AreEqual(100, result.TypicalCadenceHours, 0.01);
+    }
+
     // ==========================================
     // 4-PHASE BIOLOGICAL STATE MACHINE TESTS
     // ==========================================

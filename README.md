@@ -115,8 +115,9 @@ The launch scripts are intended to be run from a checkout of this repository. Th
 
 ## 🛠️ Installation & Setup
 
-### Recent updates (v1.0.4)
+### Recent updates (v1.0.5)
 
+* **Dual-track readiness and activity:** Track optional 1–5 readiness self-checks alongside event cadence. The dashboard and 90-day report separate self-reported or observed rebound estimates from behavioral event gaps; check-ins are stored in the local log and included in exports.
 * **Linux desktop integration:** Install Dad Planner 2 into your application menu with its own icon and window identity, allowing supported desktops to group it correctly on the taskbar or dock. The installer works from a source checkout or an extracted Linux release package.
 * **GitHub updates:** Use **Settings → Check & Install GitHub Update** to check on demand. Source checkouts update from `main` only when clean and fast-forwardable; installed release builds download the matching platform package and verify its SHA-256 digest before replacing the app and restarting.
 * **Release packages:** Version tags trigger builds for Linux x64, Windows x64, macOS x64, and macOS ARM64. Linux packages include the desktop launcher installer and icon.

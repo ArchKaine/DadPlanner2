@@ -35,6 +35,28 @@ namespace DadPlanner2.Services
         public double CeilingHours { get; init; }
     }
 
+    public sealed class DualTrackTelemetry
+    {
+        public bool HasReadinessEstimate { get; init; }
+        public double EstimatedReadyHours { get; init; }
+        public double HoursSinceLastRelease { get; init; }
+        public double RemainingRecoveryHours { get; init; }
+        public bool IsPhysicallyReady { get; init; }
+        public string ReadinessSource { get; init; } = "Unavailable";
+        public int? LatestReadinessScore { get; init; }
+        public long? LatestCheckInTimestamp { get; init; }
+        public bool? LatestReportedReadiness { get; init; }
+        public bool HasRecentCheckIn { get; init; }
+        public int? RecentReadinessScore { get; init; }
+        public bool? RecentReportedReadiness { get; init; }
+        public int ReadinessSampleCount { get; init; }
+        public bool HasBehavioralData { get; init; }
+        public double TypicalCadenceHours { get; init; }
+        public double CadenceSpreadHours { get; init; }
+        public double VoluntaryReserveHours { get; init; }
+        public double ReleasesPerWeek30d { get; init; }
+    }
+
     public class ThermalShadowDetails
     {
         public bool IsActive { get; set; }
@@ -135,6 +157,162 @@ namespace DadPlanner2.Services
             int upperIndex = (int)Math.Ceiling(position);
             double fraction = position - lowerIndex;
             return sorted[lowerIndex] + ((sorted[upperIndex] - sorted[lowerIndex]) * fraction);
+        }
+
+        public DualTrackTelemetry AnalyzeDualTrack(IEnumerable<LogRecord> logs, long currentTimestamp)
+        {
+            ArgumentNullException.ThrowIfNull(logs);
+
+            var allLogs = logs
+                .Where(log => log.Timestamp <= currentTimestamp)
+                .OrderByDescending(log => log.Timestamp)
+                .ToList();
+            var releaseLogs = allLogs
+                .Where(log => log.Mode != "Daily Dose" && log.Volume != "None" && log.Volume != "N/A")
+                .ToList();
+            var checkIns = allLogs
+                .Where(log => log.ReadinessScore.HasValue || log.IsPhysicallyReady.HasValue)
+                .ToList();
+
+            if (releaseLogs.Count == 0)
+            {
+                var latestCheckInWithoutRelease = checkIns.FirstOrDefault(log => log.Timestamp <= currentTimestamp);
+                bool hasRecentCheckIn = latestCheckInWithoutRelease != null &&
+                                        currentTimestamp - latestCheckInWithoutRelease.Timestamp <= 24 * 3600;
+                return new DualTrackTelemetry
+                {
+                    LatestReadinessScore = latestCheckInWithoutRelease?.ReadinessScore,
+                    LatestCheckInTimestamp = latestCheckInWithoutRelease?.Timestamp,
+                    LatestReportedReadiness = GetReportedReadiness(latestCheckInWithoutRelease),
+                    HasRecentCheckIn = hasRecentCheckIn,
+                    RecentReadinessScore = hasRecentCheckIn ? latestCheckInWithoutRelease?.ReadinessScore : null,
+                    RecentReportedReadiness = hasRecentCheckIn ? GetReportedReadiness(latestCheckInWithoutRelease) : null
+                };
+            }
+
+            var lastRelease = releaseLogs[0];
+            double elapsedHours = Math.Max(0.0, (currentTimestamp - lastRelease.Timestamp) / 3600.0);
+            var orderedReleases = releaseLogs.OrderBy(log => log.Timestamp).ToList();
+            var provenReboundGaps = new List<double>();
+            for (int i = 0; i < orderedReleases.Count; i++)
+            {
+                var previousRelease = orderedReleases[i];
+                var nextRelease = i + 1 < orderedReleases.Count ? orderedReleases[i + 1] : null;
+                var intervalEnd = nextRelease?.Timestamp ?? currentTimestamp;
+                if (!IsUncompromisedRelease(previousRelease, allLogs))
+                    continue;
+
+                var readyCheckIn = checkIns
+                    .Where(log => log.Timestamp > previousRelease.Timestamp &&
+                                  log.Timestamp <= intervalEnd &&
+                                  IsReportedReady(log))
+                    .OrderBy(log => log.Timestamp)
+                    .FirstOrDefault();
+                if (readyCheckIn != null)
+                {
+                    double checkInGapHours = (readyCheckIn.Timestamp - previousRelease.Timestamp) / 3600.0;
+                    if (checkInGapHours <= 72.0)
+                        provenReboundGaps.Add(checkInGapHours);
+                }
+                else if (nextRelease != null &&
+                         (nextRelease.Timestamp - previousRelease.Timestamp) / 3600.0 <= 72.0 &&
+                         IsUncompromisedRelease(nextRelease, allLogs) &&
+                         (nextRelease.Mode == "Maintenance" || nextRelease.Mode == "Clinical-Lab") &&
+                         nextRelease.VolumeConfidence == VolumeConfidence.Observed &&
+                         (nextRelease.Volume == "Normal" || nextRelease.Volume == "High"))
+                {
+                    provenReboundGaps.Add((nextRelease.Timestamp - previousRelease.Timestamp) / 3600.0);
+                }
+            }
+
+            int readinessSamples = provenReboundGaps.Count;
+            double? readinessFloor = readinessSamples >= MinimumCalibrationSamples
+                ? Percentile(provenReboundGaps, 0.25)
+                : null;
+
+            var latestCheckIn = checkIns.FirstOrDefault(log =>
+                log.Timestamp > lastRelease.Timestamp &&
+                log.Timestamp <= currentTimestamp &&
+                currentTimestamp - log.Timestamp <= 24 * 3600);
+
+            var latestRecordedCheckIn = checkIns.FirstOrDefault();
+            bool? recentReportedReadiness = GetReportedReadiness(latestCheckIn);
+            bool hasEstimate = readinessFloor.HasValue;
+            bool estimatedReady = hasEstimate && elapsedHours >= readinessFloor!.Value;
+            bool currentReady = recentReportedReadiness ?? estimatedReady;
+            string source = recentReportedReadiness.HasValue
+                ? "Self-reported check-in"
+                : hasEstimate ? "Observed rebound estimate" : "Unavailable";
+
+            var recentGaps = new List<double>();
+            for (int i = 0; i < Math.Min(15, releaseLogs.Count) - 1; i++)
+            {
+                double gap = (releaseLogs[i].Timestamp - releaseLogs[i + 1].Timestamp) / 3600.0;
+                if (gap > 0)
+                    recentGaps.Add(gap);
+            }
+
+            bool hasBehavioralData = recentGaps.Count > 0;
+            double cadence = 0;
+            double spread = 0;
+            if (hasBehavioralData)
+            {
+                cadence = Median(recentGaps);
+                spread = Median(recentGaps.Select(gap => Math.Abs(gap - cadence)));
+            }
+
+            return new DualTrackTelemetry
+            {
+                HasReadinessEstimate = hasEstimate,
+                EstimatedReadyHours = readinessFloor ?? 0,
+                HoursSinceLastRelease = elapsedHours,
+                RemainingRecoveryHours = recentReportedReadiness == true
+                    ? 0
+                    : hasEstimate ? Math.Max(0, readinessFloor!.Value - elapsedHours) : 0,
+                IsPhysicallyReady = currentReady,
+                ReadinessSource = source,
+                LatestReadinessScore = latestRecordedCheckIn?.ReadinessScore,
+                LatestCheckInTimestamp = latestRecordedCheckIn?.Timestamp,
+                LatestReportedReadiness = GetReportedReadiness(latestRecordedCheckIn),
+                HasRecentCheckIn = latestCheckIn != null,
+                RecentReadinessScore = latestCheckIn?.ReadinessScore,
+                RecentReportedReadiness = recentReportedReadiness,
+                ReadinessSampleCount = readinessSamples,
+                HasBehavioralData = hasBehavioralData,
+                TypicalCadenceHours = cadence,
+                CadenceSpreadHours = spread,
+                VoluntaryReserveHours = hasEstimate && hasBehavioralData
+                    ? Math.Max(0, cadence - readinessFloor!.Value)
+                    : 0,
+                ReleasesPerWeek30d = CalculateFrequencyPerWeek(releaseLogs, currentTimestamp)
+            };
+        }
+
+        private static bool IsReportedReady(LogRecord log) =>
+            log.IsPhysicallyReady == true || (log.ReadinessScore ?? 0) >= 4;
+
+        private static bool? GetReportedReadiness(LogRecord? log)
+        {
+            if (log == null)
+                return null;
+            if (log.IsPhysicallyReady.HasValue)
+                return log.IsPhysicallyReady.Value;
+            if (log.ReadinessScore >= 4)
+                return true;
+            if (log.ReadinessScore <= 2)
+                return false;
+            return null;
+        }
+
+        private static double Median(IEnumerable<double> values)
+        {
+            var sorted = values.OrderBy(value => value).ToList();
+            if (sorted.Count == 0)
+                return 0;
+            int middle = sorted.Count / 2;
+            return sorted.Count % 2 == 0
+                ? (sorted[middle - 1] + sorted[middle]) / 2.0
+                : sorted[middle];
         }
 
         public RecoveryMetrics CalculateRecoveryMetrics(

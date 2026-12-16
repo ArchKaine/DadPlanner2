@@ -183,7 +183,7 @@
                         <Border Background="#1e1e1e" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Margin="0,0,10,0" Padding="8">
                             <Grid RowDefinitions="*, Auto">
                                 <TextBlock Grid.Row="0" Text="{Binding HudAvg}" FontSize="24" FontWeight="Bold" Foreground="#007acc" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Row="1" Text="ROLLING AVG" FontSize="10" Foreground="#888" HorizontalAlignment="Center"/>
+                                <TextBlock Grid.Row="1" Text="MEAN EVENT GAP" FontSize="10" Foreground="#888" HorizontalAlignment="Center"/>
                             </Grid>
                         </Border>
 
@@ -191,7 +191,7 @@
                         <Border Background="#1e1e1e" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Margin="0,0,10,0" Padding="8">
                             <Grid RowDefinitions="*, Auto">
                                 <TextBlock Grid.Row="0" Text="{Binding HudMax}" FontSize="24" FontWeight="Bold" Foreground="#007acc" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Row="1" Text="MAX ENDURANCE" FontSize="10" Foreground="#888" HorizontalAlignment="Center"/>
+                                <TextBlock Grid.Row="1" Text="MAX EVENT GAP" FontSize="10" Foreground="#888" HorizontalAlignment="Center"/>
                             </Grid>
                         </Border>
 
@@ -208,7 +208,7 @@
                     <Border Grid.Row="1" Background="#1a1a1a" BorderBrush="#333" BorderThickness="1" CornerRadius="6" MinHeight="250" Margin="0,0,0,5">
                         <Grid RowDefinitions="Auto, *">
                             <Grid Grid.Row="0" ColumnDefinitions="Auto, *">
-                                <TextBlock Grid.Column="0" Text="RECOVERY GAP TIMELINE" FontSize="12" Foreground="#888" VerticalAlignment="Center" Margin="10,10,0,5"/>
+                                <TextBlock Grid.Column="0" Text="BEHAVIORAL EVENT GAP TIMELINE" FontSize="12" Foreground="#888" VerticalAlignment="Center" Margin="10,10,0,5"/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="5" Margin="0,10,10,5">
                                     <TextBlock Text="GLOBAL SCALE:" FontSize="10" FontWeight="Bold" Foreground="#007acc" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                     <Button Content="14D" Command="{Binding ZoomChartCommand}" CommandParameter="14" FontSize="10" Padding="6,3" Background="#252526" Foreground="#888"/>
@@ -373,7 +373,7 @@
                 </Grid>
 
                 <!-- RIGHT PANE -->
-                <Grid Grid.Column="1" RowDefinitions="Auto, Auto, *" Background="#1a1a1a" Margin="5,0,0,0">
+                <Grid Grid.Column="1" RowDefinitions="Auto, Auto, Auto, *" Background="#1a1a1a" Margin="5,0,0,0">
                     
                     <!-- NEW EVENT FORM -->
                     <Border Grid.Row="0" BorderBrush="#333" BorderThickness="1" CornerRadius="8" Padding="15">
@@ -456,8 +456,21 @@
                                         </StackPanel>
                                     </StackPanel>
 
+                                    <Grid ColumnDefinitions="Auto, *">
+                                        <TextBlock Text="READINESS SELF-CHECK:" FontSize="10" FontWeight="Bold" Foreground="#888" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <ComboBox Grid.Column="1" SelectedIndex="{Binding SelectedReadinessIndex}" HorizontalAlignment="Stretch">
+                                            <x:String>Not recorded</x:String>
+                                            <x:String>1 - Very low</x:String>
+                                            <x:String>2 - Low</x:String>
+                                            <x:String>3 - Unsure</x:String>
+                                            <x:String>4 - Ready</x:String>
+                                            <x:String>5 - Fully ready</x:String>
+                                        </ComboBox>
+                                    </Grid>
+                                    <TextBlock Text="Optional self-report; 4-5 records ready, 1-2 records not ready." FontSize="9" Foreground="#777" TextWrapping="Wrap"/>
+
                                     <!-- Quick Log Button -->
-                                    <Button Content="Quick-Log Daily Supplements (No Timeline Reset)" 
+                                    <Button Content="Quick-Log Daily Dose / Readiness Check-In"
                                             Command="{Binding LogDailySupplementsCommand}" 
                                             Background="#1e1e1e" BorderBrush="#444" BorderThickness="1" 
                                             Foreground="#aaa" FontSize="10" 
@@ -523,7 +536,24 @@
                         </Grid>
                     </Border>
 
-                    <DataGrid x:Name="LogsGrid" Grid.Row="2" ItemsSource="{Binding FilteredLogs}" SelectedItem="{Binding SelectedLog}" IsReadOnly="True" AutoGenerateColumns="False" Background="#1e1e1e" Margin="0,15,0,0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#333">
+                    <Grid Grid.Row="2" ColumnDefinitions="*, *" Margin="0,10,0,0">
+                        <Border Grid.Column="0" Background="#1e1e1e" BorderBrush="#007acc" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,5,0">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding ReadinessCardStatus}" FontSize="16" FontWeight="Bold" Foreground="#4caf50"/>
+                                <TextBlock Text="{Binding ReadinessCardDetail}" FontSize="10" Foreground="#aaa" TextWrapping="Wrap"/>
+                                <TextBlock Text="Estimated from logs or recent self-report; not a medical assessment." FontSize="9" Foreground="#777" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Background="#1e1e1e" BorderBrush="#546e7a" BorderThickness="1" CornerRadius="6" Padding="10" Margin="5,0,0,0">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding CadenceCardStatus}" FontSize="16" FontWeight="Bold" Foreground="#90caf9"/>
+                                <TextBlock Text="{Binding CadenceCardDetail}" FontSize="10" Foreground="#aaa" TextWrapping="Wrap"/>
+                                <TextBlock Text="Behavioral activity from release timestamps." FontSize="9" Foreground="#777" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <DataGrid x:Name="LogsGrid" Grid.Row="3" ItemsSource="{Binding FilteredLogs}" SelectedItem="{Binding SelectedLog}" IsReadOnly="True" AutoGenerateColumns="False" Background="#1e1e1e" Margin="0,15,0,0" GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#333">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Date" Binding="{Binding Timestamp, Converter={StaticResource RelTimeConverter}}" />
                             <DataGridTemplateColumn Header="Mode">
@@ -668,8 +698,9 @@
 
                             <!-- Recent updates -->
                             <Border BorderBrush="#333" BorderThickness="0,0,0,1" Padding="0,0,0,5" Margin="0,10,0,0">
-                                <TextBlock Text="Recent Updates: GitHub Updates &amp; Desktop Launchers" Foreground="#007acc" FontWeight="Bold" FontSize="16"/>
+                                <TextBlock Text="Recent Updates: v1.0.5 Dual-Track Metrics" Foreground="#007acc" FontWeight="Bold" FontSize="16"/>
                             </Border>
+                            <TextBlock Text="• Physical Readiness and Behavioral Activity are shown separately. Add an optional 1–5 self-check to a Daily Dose log; the app retains it locally and displays recent check-ins or a data-derived rebound estimate alongside median event cadence." TextWrapping="Wrap" Foreground="#ccc"/>
                             <TextBlock Text="• Check for updates on demand in Settings → Check &amp; Install GitHub Update. Source checkouts update from main only when the checkout is clean and can fast-forward; installed builds download the matching platform release, verify its SHA-256 digest, then restart with the update." TextWrapping="Wrap" Foreground="#ccc"/>
                             <TextBlock Text="• On Linux, run dadplanner-2-install-desktop.sh to add Dad Planner 2 to your application menu with its own icon and taskbar/dock identity. The installer supports source checkouts and extracted Linux release packages; run it again if you move the application folder." TextWrapping="Wrap" Foreground="#ccc" Margin="10,0,0,0"/>
 
@@ -693,7 +724,7 @@
                             <TextBlock Text="• Playtime (Purple): Partnered recreational sessions. Defaults to observed volume." TextWrapping="Wrap" Foreground="#ccc" Margin="10,0,0,0"/>
                             <TextBlock Text="• Baby-Making (Green): Targeted conception attempts. Automatically calculates an estimated volume using your recovery gap telemetry and Zinc saturation levels unless overridden." TextWrapping="Wrap" Foreground="#ccc" Margin="10,0,0,0"/>
                             <TextBlock Text="• Clinical-Lab (Slate): Diagnostic semen sample. Prompts for formal lab numbers and lets you attach the official PDF report." TextWrapping="Wrap" Foreground="#ccc" Margin="10,0,0,0"/>
-                            <TextBlock Text="• Daily Dose (Blue-Grey): A quick-log tool purely for tracking supplement intake and pharmacokinetic decay without resetting your recovery gap timer." TextWrapping="Wrap" Foreground="#ccc" Margin="10,0,0,0"/>
+                            <TextBlock Text="• Daily Dose (Blue-Grey): Tracks supplements without resetting the recovery gap. Its optional 1–5 readiness self-check is saved with the dose record; scores 4–5 indicate ready, 1–2 not ready, and 3 unsure." TextWrapping="Wrap" Foreground="#ccc" Margin="10,0,0,0"/>
 
                             <!-- Section 4: Biological Recovery Phases -->
                             <Border BorderBrush="#333" BorderThickness="0,0,0,1" Padding="0,0,0,5" Margin="0,10,0,0">
@@ -741,7 +772,8 @@
                             <Border BorderBrush="#333" BorderThickness="0,0,0,1" Padding="0,0,0,5" Margin="0,10,0,0">
                                 <TextBlock Text="8. Charts, Analytics &amp; Activity Matrix" Foreground="#007acc" FontWeight="Bold" FontSize="16"/>
                             </Border>
-                            <TextBlock Text="• Recovery Gap Timeline: Plots hours between consecutive releases over time. Color-coded dots reflect mode. Click any point to select and jump to that log in the table." TextWrapping="Wrap" Foreground="#ccc"/>
+                            <TextBlock Text="• Dual-Track Metrics: Physical Readiness shows recent self-checks or a data-derived rebound estimate; Behavioral Activity shows median release cadence and spread. Readiness values are estimates, not a medical assessment. The log table keeps each check-in editable." TextWrapping="Wrap" Foreground="#ccc"/>
+                            <TextBlock Text="• Behavioral Event Gap Timeline: Plots hours between consecutive releases over time. Color-coded dots reflect mode. Click any point to select and jump to that log in the table." TextWrapping="Wrap" Foreground="#ccc"/>
                             <TextBlock Text="• Event Distribution: Donut chart showing session breakdown by mode." TextWrapping="Wrap" Foreground="#ccc"/>
                             <TextBlock Text="• Yield Profile: Bar chart showing distribution of volume tiers." TextWrapping="Wrap" Foreground="#ccc"/>
                             <TextBlock Text="• 365-Day Activity Matrix: GitHub-style annual heatmap. Toggle between Release Frequency and Clinical Volume. Darker tiles mean heavier activity." TextWrapping="Wrap" Foreground="#ccc"/>
@@ -1181,6 +1213,18 @@
                         </ComboBox>
                     </Grid>
 
+                    <Grid ColumnDefinitions="Auto, *">
+                        <TextBlock Text="Readiness score (optional)" Foreground="#aaa" VerticalAlignment="Center" Margin="2,0,10,0"/>
+                        <ComboBox Grid.Column="1" SelectedIndex="{Binding ManualReadinessIndex}" HorizontalAlignment="Stretch">
+                            <x:String>Not recorded</x:String>
+                            <x:String>1 - Very low</x:String>
+                            <x:String>2 - Low</x:String>
+                            <x:String>3 - Unsure</x:String>
+                            <x:String>4 - Ready</x:String>
+                            <x:String>5 - Fully ready</x:String>
+                        </ComboBox>
+                    </Grid>
+
                     <Border Background="#252526" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Padding="10">
                         <Grid ColumnDefinitions="Auto, *">
                             <ComboBox Grid.Column="0" SelectedIndex="{Binding ManualHeat}" Width="140" Margin="0,0,10,0">
@@ -1306,6 +1350,18 @@
                             <x:Static Member="models:VolumeConfidence.Observed"/>
                             <x:Static Member="models:VolumeConfidence.Estimated"/>
                             <x:Static Member="models:VolumeConfidence.Unknown"/>
+                        </ComboBox>
+                    </Grid>
+
+                    <Grid ColumnDefinitions="Auto, *">
+                        <TextBlock Text="Readiness score (optional)" Foreground="#aaa" VerticalAlignment="Center" Margin="2,0,10,0"/>
+                        <ComboBox Grid.Column="1" SelectedIndex="{Binding EditReadinessIndex}" HorizontalAlignment="Stretch">
+                            <x:String>Not recorded</x:String>
+                            <x:String>1 - Very low</x:String>
+                            <x:String>2 - Low</x:String>
+                            <x:String>3 - Unsure</x:String>
+                            <x:String>4 - Ready</x:String>
+                            <x:String>5 - Fully ready</x:String>
                         </ComboBox>
                     </Grid>
 

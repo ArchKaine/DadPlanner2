@@ -9,6 +9,7 @@ namespace DadPlanner2.Services;
 public sealed class ReportDataService
 {
     private readonly ClinicalDeltaService _clinicalDeltaService = new();
+    private readonly TelemetryAnalysisService _telemetryAnalysisService = new();
     public const int ReportWindowDays = 90;
 
     public ReportData Create(IEnumerable<LogRecord> sourceLogs, long nowTimestamp, double userTotalVolume)
@@ -57,7 +58,7 @@ public sealed class ReportDataService
             latestDelta = _clinicalDeltaService.AnalyzeDelta(allLogs, clinicalLogs[1].Id, clinicalLogs[0].Id);
         }
 
-        return new ReportData(
+        var reportData = new ReportData(
             logs,
             gapData,
             averageGap,
@@ -72,6 +73,8 @@ public sealed class ReportDataService
             logs.Count(log => log.Volume is "None" or "N/A"),
             latestDelta,
             userTotalVolume);
+        reportData.DualTrack = _telemetryAnalysisService.AnalyzeDualTrack(logs, nowTimestamp);
+        return reportData;
     }
 }
 
@@ -98,4 +101,5 @@ public sealed record ReportData(
     public string AppointmentDateText { get; set; } = "N/A";
     public bool ZincSaturated { get; set; }
     public bool VitDSaturated { get; set; }
+    public DualTrackTelemetry DualTrack { get; set; } = new();
 }

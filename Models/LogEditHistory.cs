@@ -23,6 +23,8 @@ public sealed class LogEditHistory
     public int PreviousMorphology { get; set; }
     public double PreviousPhLevel { get; set; }
     public string PreviousNotes { get; set; } = "";
+    public int? PreviousReadinessScore { get; set; }
+    public bool? PreviousIsPhysicallyReady { get; set; }
     public string? PreviousLabReportFileName { get; set; }
     [System.Text.Json.Serialization.JsonIgnore]
     public byte[]? PreviousLabReportBlob { get; set; }

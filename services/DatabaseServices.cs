@@ -240,7 +240,9 @@ namespace DadPlanner2.Services
                         PreviousPhLevel REAL DEFAULT 0,
                         PreviousNotes TEXT DEFAULT '',
                         PreviousLabReportBlob BLOB,
-                        PreviousLabReportFileName TEXT
+                        PreviousLabReportFileName TEXT,
+                        PreviousReadinessScore INTEGER,
+                        PreviousIsPhysicallyReady INTEGER
                     );
                     CREATE TABLE IF NOT EXISTS Settings (Key TEXT PRIMARY KEY, Value TEXT);
                     INSERT OR IGNORE INTO Settings (Key, Value) VALUES ('min_threshold', '24'), ('max_threshold', '72'), ('include_notes_in_report', 'False');
@@ -274,7 +276,9 @@ namespace DadPlanner2.Services
                 "ALTER TABLE Logs ADD COLUMN ProgMotility INTEGER",
                 "ALTER TABLE Logs ADD COLUMN PhLevel REAL",
                 "ALTER TABLE Logs ADD COLUMN Supplements TEXT DEFAULT '{}'",
-                "ALTER TABLE Logs ADD COLUMN Notes TEXT DEFAULT ''"
+                "ALTER TABLE Logs ADD COLUMN Notes TEXT DEFAULT ''",
+                "ALTER TABLE Logs ADD COLUMN ReadinessScore INTEGER",
+                "ALTER TABLE Logs ADD COLUMN IsPhysicallyReady INTEGER"
             };
 
             foreach (var stmt in alterStatements)
@@ -319,7 +323,9 @@ namespace DadPlanner2.Services
                 "ALTER TABLE LogEditHistory ADD COLUMN PreviousPhLevel REAL DEFAULT 0",
                 "ALTER TABLE LogEditHistory ADD COLUMN PreviousNotes TEXT DEFAULT ''",
                 "ALTER TABLE LogEditHistory ADD COLUMN PreviousLabReportBlob BLOB",
-                "ALTER TABLE LogEditHistory ADD COLUMN PreviousLabReportFileName TEXT"
+                "ALTER TABLE LogEditHistory ADD COLUMN PreviousLabReportFileName TEXT",
+                "ALTER TABLE LogEditHistory ADD COLUMN PreviousReadinessScore INTEGER",
+                "ALTER TABLE LogEditHistory ADD COLUMN PreviousIsPhysicallyReady INTEGER"
             };
 
             foreach (var stmt in historyColumns)
@@ -356,7 +362,7 @@ namespace DadPlanner2.Services
                 IFNULL(HeatFlag, 0), IFNULL(Supplements, '{}'), IFNULL(Concentration, 0), 
                 IFNULL(Motility, 0), IFNULL(Morphology, 0), LabReportBlob, LabReportFileName,
                 IFNULL(ClinicalVol, 0.0), IFNULL(ProgMotility, 0), IFNULL(PhLevel, 0.0),
-                IFNULL(Notes, '')
+                IFNULL(Notes, ''), ReadinessScore, IsPhysicallyReady
                 FROM Logs ORDER BY Timestamp DESC";
 
             using var reader = cmdLogs.ExecuteReader();
@@ -381,7 +387,9 @@ namespace DadPlanner2.Services
                     ClinicalVol = Convert.ToDouble(reader.GetValue(13)),
                     ProgMotility = Convert.ToInt32(reader.GetValue(14)),
                     PhLevel = Convert.ToDouble(reader.GetValue(15)),
-                    Notes = reader.GetString(16)
+                    Notes = reader.GetString(16),
+                    ReadinessScore = reader.IsDBNull(17) ? null : Convert.ToInt32(reader.GetValue(17)),
+                    IsPhysicallyReady = reader.IsDBNull(18) ? null : Convert.ToInt32(reader.GetValue(18)) != 0
                 });
             }
             return logs;
@@ -393,8 +401,8 @@ namespace DadPlanner2.Services
 
             using var cmd = db.CreateCommand();
             cmd.CommandText = @"
-                INSERT INTO Logs (Timestamp, Mode, Volume, ReleaseCount, VolumeConfidence, HeatFlag, Supplements, Concentration, Motility, Morphology, ClinicalVol, ProgMotility, PhLevel, LabReportFileName, LabReportBlob, Notes)
-                VALUES ($ts, $mode, $vol, $count, $confidence, $heat, $supps, $conc, $mot, $morph, $cvol, $pmot, $ph, $fname, $blob, $notes)";
+                INSERT INTO Logs (Timestamp, Mode, Volume, ReleaseCount, VolumeConfidence, HeatFlag, Supplements, Concentration, Motility, Morphology, ClinicalVol, ProgMotility, PhLevel, LabReportFileName, LabReportBlob, Notes, ReadinessScore, IsPhysicallyReady)
+                VALUES ($ts, $mode, $vol, $count, $confidence, $heat, $supps, $conc, $mot, $morph, $cvol, $pmot, $ph, $fname, $blob, $notes, $readinessScore, $isPhysicallyReady)";
 
             BindLogParameters(cmd, log, fileName, pdfBlob);
             cmd.ExecuteNonQuery();
@@ -416,7 +424,8 @@ namespace DadPlanner2.Services
                            IFNULL(ClinicalVol, 0), IFNULL(Concentration, 0),
                            IFNULL(Motility, 0), IFNULL(ProgMotility, 0),
                            IFNULL(Morphology, 0), IFNULL(PhLevel, 0),
-                           IFNULL(Notes, ''), LabReportBlob, LabReportFileName
+                           IFNULL(Notes, ''), LabReportBlob, LabReportFileName,
+                           ReadinessScore, IsPhysicallyReady
                     FROM Logs WHERE Id = $id";
                 previousCmd.Parameters.AddWithValue("$id", log.Id);
                 using var previousReader = previousCmd.ExecuteReader();
@@ -432,6 +441,8 @@ namespace DadPlanner2.Services
                     bool previousHasPdf = !previousReader.IsDBNull(14);
                     string? previousFileName = previousReader.IsDBNull(15) ? null : previousReader.GetString(15);
                     byte[]? previousBlob = previousHasPdf ? previousReader.GetFieldValue<byte[]>(14) : null;
+                    int? previousReadinessScore = previousReader.IsDBNull(16) ? null : Convert.ToInt32(previousReader.GetValue(16));
+                    bool? previousIsPhysicallyReady = previousReader.IsDBNull(17) ? null : Convert.ToInt32(previousReader.GetValue(17)) != 0;
 
                     if (!string.Equals(previousMode, log.Mode, StringComparison.Ordinal))
                         changes.Add($"mode from {previousMode} to {log.Mode}");
@@ -443,6 +454,8 @@ namespace DadPlanner2.Services
                         changes.Add($"confidence from {previousConfidence} to {log.VolumeConfidence}");
                     if (!string.Equals(previousNotes, log.Notes, StringComparison.Ordinal))
                         changes.Add($"notes updated");
+                    if (previousReadinessScore != log.ReadinessScore || previousIsPhysicallyReady != log.IsPhysicallyReady)
+                        changes.Add("readiness check-in updated");
                     if (replacePdf || pdfBlob != null)
                     {
                         bool incomingHasPdf = pdfBlob != null;
@@ -470,13 +483,15 @@ namespace DadPlanner2.Services
                      PreviousReleaseCount, PreviousVolumeConfidence, PreviousHeatFlag, PreviousSupplements,
                      PreviousClinicalVol, PreviousConcentration, PreviousMotility, PreviousProgMotility,
                      PreviousMorphology, PreviousPhLevel, PreviousNotes,
-                     PreviousLabReportBlob, PreviousLabReportFileName)
+                     PreviousLabReportBlob, PreviousLabReportFileName, PreviousReadinessScore,
+                     PreviousIsPhysicallyReady)
                 SELECT $id, $editedAt, $summary, Timestamp, IFNULL(Mode, 'Maintenance'),
                        IFNULL(Volume, 'Normal'), IFNULL(ReleaseCount, 1),
                        IFNULL(VolumeConfidence, 'Unknown'), IFNULL(HeatFlag, 0),
                        IFNULL(Supplements, '{}'), IFNULL(ClinicalVol, 0), IFNULL(Concentration, 0),
                        IFNULL(Motility, 0), IFNULL(ProgMotility, 0), IFNULL(Morphology, 0),
-                       IFNULL(PhLevel, 0), IFNULL(Notes, ''), LabReportBlob, LabReportFileName
+                       IFNULL(PhLevel, 0), IFNULL(Notes, ''), LabReportBlob, LabReportFileName,
+                       ReadinessScore, IsPhysicallyReady
                 FROM Logs WHERE Id = $id";
             historyCmd.Parameters.AddWithValue("$id", log.Id);
             historyCmd.Parameters.AddWithValue("$editedAt", DateTimeOffset.UtcNow.ToUnixTimeSeconds());
@@ -493,7 +508,8 @@ namespace DadPlanner2.Services
                     Timestamp = $ts, Mode = $mode, Volume = $vol, ReleaseCount = $count, VolumeConfidence = $confidence,
                     HeatFlag = $heat, Supplements = $supps, 
                     ClinicalVol = $cvol, Concentration = $conc, Motility = $mot, 
-                    ProgMotility = $pmot, Morphology = $morph, PhLevel = $ph, Notes = $notes 
+                    ProgMotility = $pmot, Morphology = $morph, PhLevel = $ph, Notes = $notes,
+                    ReadinessScore = $readinessScore, IsPhysicallyReady = $isPhysicallyReady
                     {updateBlob}
                 WHERE Id = $id";
 
@@ -513,7 +529,8 @@ namespace DadPlanner2.Services
                        PreviousReleaseCount, PreviousVolumeConfidence, PreviousHeatFlag, PreviousSupplements,
                        PreviousClinicalVol, PreviousConcentration, PreviousMotility, PreviousProgMotility,
                        PreviousMorphology, PreviousPhLevel, PreviousNotes,
-                       PreviousLabReportBlob, PreviousLabReportFileName
+                       PreviousLabReportBlob, PreviousLabReportFileName,
+                       PreviousReadinessScore, PreviousIsPhysicallyReady
                 FROM LogEditHistory
                 WHERE LogId = $logId
                 ORDER BY EditedAt DESC, Id DESC";
@@ -542,7 +559,9 @@ namespace DadPlanner2.Services
                     PreviousPhLevel = Convert.ToDouble(reader.GetValue(16)),
                     PreviousNotes = reader.GetString(17),
                     PreviousLabReportBlob = reader.IsDBNull(18) ? null : (byte[])reader.GetValue(18),
-                    PreviousLabReportFileName = reader.IsDBNull(19) ? null : reader.GetString(19)
+                    PreviousLabReportFileName = reader.IsDBNull(19) ? null : reader.GetString(19),
+                    PreviousReadinessScore = reader.IsDBNull(20) ? null : Convert.ToInt32(reader.GetValue(20)),
+                    PreviousIsPhysicallyReady = reader.IsDBNull(21) ? null : Convert.ToInt32(reader.GetValue(21)) != 0
                 });
             }
             return history;
@@ -557,7 +576,8 @@ namespace DadPlanner2.Services
                        PreviousVolumeConfidence, PreviousHeatFlag, PreviousSupplements,
                        PreviousClinicalVol, PreviousConcentration, PreviousMotility,
                        PreviousProgMotility, PreviousMorphology, PreviousPhLevel, PreviousNotes,
-                       PreviousLabReportBlob, PreviousLabReportFileName
+                       PreviousLabReportBlob, PreviousLabReportFileName,
+                       PreviousReadinessScore, PreviousIsPhysicallyReady
                 FROM LogEditHistory WHERE Id = $id";
             cmd.Parameters.AddWithValue("$id", historyId);
             using var reader = cmd.ExecuteReader();
@@ -574,7 +594,9 @@ namespace DadPlanner2.Services
                 Notes = reader.GetString(14),
                 LabReportFileName = reader.IsDBNull(16) ? null : reader.GetString(16),
                 LabReportBlob = reader.IsDBNull(15) ? null : reader.GetFieldValue<byte[]>(15),
-                HasPdf = !reader.IsDBNull(15)
+                HasPdf = !reader.IsDBNull(15),
+                ReadinessScore = reader.IsDBNull(17) ? null : Convert.ToInt32(reader.GetValue(17)),
+                IsPhysicallyReady = reader.IsDBNull(18) ? null : Convert.ToInt32(reader.GetValue(18)) != 0
             };
         }
 
@@ -610,6 +632,8 @@ namespace DadPlanner2.Services
             cmd.Parameters.AddWithValue("$fname", fileName ?? (object)DBNull.Value);
             cmd.Parameters.AddWithValue("$blob", pdfBlob ?? (object)DBNull.Value);
             cmd.Parameters.AddWithValue("$notes", log.Notes ?? "");
+            cmd.Parameters.AddWithValue("$readinessScore", log.ReadinessScore.HasValue ? log.ReadinessScore.Value : (object)DBNull.Value);
+            cmd.Parameters.AddWithValue("$isPhysicallyReady", log.IsPhysicallyReady.HasValue ? (log.IsPhysicallyReady.Value ? 1 : 0) : (object)DBNull.Value);
         }
 
         public (double Min, double Max) GetThresholdSettings()
@@ -789,7 +813,7 @@ namespace DadPlanner2.Services
                     ALTER TABLE Appointments RENAME TO Appointments_Backup;
                     ALTER TABLE LogEditHistory RENAME TO LogEditHistory_Backup;
 
-                    CREATE TABLE Logs (Id INTEGER PRIMARY KEY AUTOINCREMENT, Timestamp INTEGER, Mode TEXT DEFAULT 'Maintenance', Volume TEXT DEFAULT 'Normal', ReleaseCount INTEGER DEFAULT 1, VolumeConfidence TEXT DEFAULT 'Unknown', HeatFlag INTEGER DEFAULT 0, Supplements TEXT DEFAULT '{}', Concentration INTEGER, Motility INTEGER, Morphology INTEGER, ClinicalVol REAL, ProgMotility INTEGER, PhLevel REAL, LabReportBlob BLOB, LabReportFileName TEXT, Notes TEXT DEFAULT '');
+                    CREATE TABLE Logs (Id INTEGER PRIMARY KEY AUTOINCREMENT, Timestamp INTEGER, Mode TEXT DEFAULT 'Maintenance', Volume TEXT DEFAULT 'Normal', ReleaseCount INTEGER DEFAULT 1, VolumeConfidence TEXT DEFAULT 'Unknown', HeatFlag INTEGER DEFAULT 0, Supplements TEXT DEFAULT '{}', Concentration INTEGER, Motility INTEGER, Morphology INTEGER, ClinicalVol REAL, ProgMotility INTEGER, PhLevel REAL, LabReportBlob BLOB, LabReportFileName TEXT, Notes TEXT DEFAULT '', ReadinessScore INTEGER, IsPhysicallyReady INTEGER);
 
                     CREATE TABLE Settings (Key TEXT PRIMARY KEY, Value TEXT);
                     INSERT INTO Settings SELECT * FROM Settings_Backup;
@@ -814,7 +838,8 @@ namespace DadPlanner2.Services
                 "PreviousConcentration INTEGER DEFAULT 0", "PreviousMotility INTEGER DEFAULT 0",
                 "PreviousProgMotility INTEGER DEFAULT 0", "PreviousMorphology INTEGER DEFAULT 0",
                 "PreviousPhLevel REAL DEFAULT 0", "PreviousNotes TEXT DEFAULT ''",
-                "PreviousLabReportBlob BLOB", "PreviousLabReportFileName TEXT"
+                "PreviousLabReportBlob BLOB", "PreviousLabReportFileName TEXT",
+                "PreviousReadinessScore INTEGER", "PreviousIsPhysicallyReady INTEGER"
             };
             foreach (var column in columns)
             {

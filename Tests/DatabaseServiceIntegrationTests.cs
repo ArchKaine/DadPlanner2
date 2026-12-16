@@ -90,6 +90,37 @@ public sealed class DatabaseServiceIntegrationTests
     }
 
     [TestMethod]
+    public void ReadinessCheckIn_RoundTripsAndRestoresFromEditHistory()
+    {
+        var service = new DatabaseService(_testDirectory);
+        service.InsertLog(new LogRecord
+        {
+            Timestamp = 2_000,
+            Mode = "Daily Dose",
+            Volume = "None",
+            ReleaseCount = 0,
+            ReadinessScore = 4,
+            IsPhysicallyReady = true
+        });
+
+        var saved = service.GetAllLogs().Single();
+        Assert.AreEqual(4, saved.ReadinessScore);
+        Assert.AreEqual(true, saved.IsPhysicallyReady);
+
+        saved.ReadinessScore = 2;
+        saved.IsPhysicallyReady = false;
+        service.UpdateLog(saved);
+
+        var history = service.GetLogEditHistory(saved.Id).Single();
+        Assert.AreEqual(4, history.PreviousReadinessScore);
+        Assert.AreEqual(true, history.PreviousIsPhysicallyReady);
+
+        var restored = service.RestoreLogFromHistory(history.Id)!;
+        Assert.AreEqual(4, restored.ReadinessScore);
+        Assert.AreEqual(true, restored.IsPhysicallyReady);
+    }
+
+    [TestMethod]
     public void SettingsAndAppointment_RoundTrip()
     {
         var service = new DatabaseService(_testDirectory);
@@ -269,7 +300,9 @@ public sealed class DatabaseServiceIntegrationTests
         {
             Timestamp = 1000,
             Volume = "Normal",
-            Notes = "note, with \"quotes\"\nand newline"
+            Notes = "note, with \"quotes\"\nand newline",
+            ReadinessScore = 4,
+            IsPhysicallyReady = true
         });
         var log = service.GetAllLogs().Single();
         log.Volume = "High";
@@ -282,10 +315,11 @@ public sealed class DatabaseServiceIntegrationTests
         string historyCsv = File.ReadAllText(exports.HistoryCsvPath);
         string historyJson = File.ReadAllText(exports.HistoryJsonPath);
 
-        StringAssert.Contains(csv, "Notes,HasPdf");
+        StringAssert.Contains(csv, "Notes,HasPdf,ReadinessScore,IsPhysicallyReady");
         StringAssert.Contains(csv, "\"updated notes\"");
-        StringAssert.Contains(historyCsv, "PreviousNotes,PreviousLabReportFileName,PreviousHasPdf");
+        StringAssert.Contains(historyCsv, "PreviousNotes,PreviousReadinessScore,PreviousIsPhysicallyReady,PreviousLabReportFileName,PreviousHasPdf");
         StringAssert.Contains(historyCsv, "\"note, with \"\"quotes\"\"\nand newline\"");
+        StringAssert.Contains(historyCsv, ",4,True,");
         StringAssert.Contains(historyJson, "\"PreviousNotes\"");
     }
 

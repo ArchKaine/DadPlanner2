@@ -32,7 +32,7 @@ public sealed class ReportDocumentService
         double avgGap = reportData.AverageGap;
         double minGap = reportData.MinimumGap;
 
-        // Line Chart (Recovery Gap Timeline) - Scaled 2x for DPI Crispness
+        // Line Chart (Behavioral Event Gap Timeline) - Scaled 2x for DPI Crispness
         var lineChart = new SKCartesianChart
         {
             Width = 1800, Height = 500,
@@ -169,11 +169,11 @@ public sealed class ReportDocumentService
                             c.Item().Text(logs.Count.ToString()).FontSize(16).SemiBold();
                         });
                         row.RelativeItem().Column(c => {
-                            c.Item().Text("Mean Recovery").SemiBold().FontColor(Colors.Grey.Darken1);
+                            c.Item().Text("Mean Event Gap").SemiBold().FontColor(Colors.Grey.Darken1);
                             c.Item().Text($"{avgGap:F1} Hrs").FontSize(16).SemiBold();
                         });
                         row.RelativeItem().Column(c => {
-                            c.Item().Text("Min Recovery").SemiBold().FontColor(Colors.Grey.Darken1);
+                            c.Item().Text("Min Event Gap").SemiBold().FontColor(Colors.Grey.Darken1);
                             c.Item().Text(minGap == 999 ? "--" : $"{minGap:F1} Hrs").FontSize(16).SemiBold();
                         });
                         row.RelativeItem().Column(c => {
@@ -181,6 +181,36 @@ public sealed class ReportDocumentService
                             c.Item().Text(complianceRate).FontSize(16).SemiBold().FontColor(Colors.Blue.Darken2);
                         });
                     });
+
+                    var dualTrack = reportData.DualTrack;
+                    string reboundFloorText = dualTrack.HasReadinessEstimate
+                        ? $"{dualTrack.EstimatedReadyHours:F1}h from {dualTrack.ReadinessSampleCount} observed samples"
+                        : "Insufficient observed data";
+                    string latestCheckInText = dualTrack.LatestReadinessScore.HasValue
+                        ? $"{dualTrack.LatestReadinessScore}/5 ({(dualTrack.LatestReportedReadiness == true ? "ready" : dualTrack.LatestReportedReadiness == false ? "not ready" : "unsure")})"
+                        : "None recorded";
+                    string cadenceText = dualTrack.HasBehavioralData
+                        ? $"{dualTrack.TypicalCadenceHours:F1}h ± {dualTrack.CadenceSpreadHours:F1}h • {dualTrack.ReleasesPerWeek30d:F1}/week"
+                        : "Insufficient release history";
+                    col.Item().PaddingTop(10).PaddingBottom(5).Background(Colors.Grey.Lighten4).Border(1).BorderColor(Colors.Grey.Lighten2).Padding(10).Row(row =>
+                    {
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("PHYSICAL READINESS TRACK").SemiBold().FontSize(11).FontColor(Colors.Blue.Darken3);
+                            c.Item().Text($"Estimated rebound floor: {reboundFloorText}");
+                            c.Item().Text($"Latest self-check: {latestCheckInText}");
+                        });
+                        row.RelativeItem().Column(c =>
+                        {
+                            c.Item().Text("BEHAVIORAL ACTIVITY TRACK").SemiBold().FontSize(11).FontColor(Colors.Blue.Darken3);
+                            c.Item().Text($"Typical cadence: {cadenceText}");
+                            c.Item().Text(dualTrack.HasReadinessEstimate
+                                ? $"Estimated reserve: {dualTrack.VoluntaryReserveHours:F1}h"
+                                : "Estimated reserve: --");
+                        });
+                    });
+                    col.Item().PaddingBottom(5).Text("Readiness is self-reported or estimated from logged outcomes; it is not a medical assessment.")
+                        .FontSize(8).Italic().FontColor(Colors.Grey.Darken1);
 
                     // NEW: Clinical Appointment Snapshot Box
                     if (!string.IsNullOrEmpty(reportData.AppointmentDateText) && reportData.AppointmentDateText != "N/A")
@@ -220,7 +250,7 @@ public sealed class ReportDocumentService
                     else
                     {
                         col.Item().PaddingBottom(15).Column(c => {
-                            c.Item().Text("Recovery Gap Timeline (Hours Between Releases)").SemiBold().FontSize(12).FontColor(Colors.Grey.Darken2);
+                            c.Item().Text("Behavioral Event Gap Timeline (Hours Between Releases)").SemiBold().FontSize(12).FontColor(Colors.Grey.Darken2);
                             c.Item().Image(lineBytes);
                         });
 
@@ -354,6 +384,16 @@ public sealed class ReportDocumentService
                                 if (includeNotes && !string.IsNullOrWhiteSpace(log.Notes))
                                 {
                                     labStr = labStr == "-" ? $"Notes: {log.Notes}" : $"{labStr} | Notes: {log.Notes}";
+                                }
+                                if (log.ReadinessScore.HasValue)
+                                {
+                                    string readiness = $"Self-check: {log.ReadinessScore}/5";
+                                    labStr = labStr == "-" ? readiness : $"{labStr} | {readiness}";
+                                }
+                                else if (log.IsPhysicallyReady.HasValue)
+                                {
+                                    string readiness = log.IsPhysicallyReady.Value ? "Self-check: Ready" : "Self-check: Not ready";
+                                    labStr = labStr == "-" ? readiness : $"{labStr} | {readiness}";
                                 }
 
                                 table.Cell().Background(backgroundColor).PaddingVertical(5).PaddingHorizontal(2).Text(date).FontSize(9);

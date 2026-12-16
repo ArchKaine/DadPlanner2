@@ -34,7 +34,7 @@ public sealed class DataExportService
 
         using (var writer = new StreamWriter(csvPath))
         {
-            writer.WriteLine("Id,Timestamp,Date,Mode,Volume,ReleaseCount,VolumeConfidence,HeatFlag,Supplements,ClinicalVol,Concentration,Motility,ProgMotility,Morphology,PhLevel,Notes,HasPdf,AbstinenceHours,WhoCompliance,ThermalStage");
+            writer.WriteLine("Id,Timestamp,Date,Mode,Volume,ReleaseCount,VolumeConfidence,HeatFlag,Supplements,ClinicalVol,Concentration,Motility,ProgMotility,Morphology,PhLevel,Notes,HasPdf,ReadinessScore,IsPhysicallyReady,AbstinenceHours,WhoCompliance,ThermalStage");
 
             for (int i = 0; i < logs.Count; i++)
             {
@@ -79,6 +79,8 @@ public sealed class DataExportService
                     log.PhLevel.ToString(CultureInfo.InvariantCulture),
                     CsvEscape(log.Notes),
                     log.HasPdf,
+                    log.ReadinessScore?.ToString(CultureInfo.InvariantCulture) ?? "",
+                    log.IsPhysicallyReady?.ToString() ?? "",
                     abstinenceStr,
                     CsvEscape(whoComplianceStr),
                     CsvEscape(thermalStageStr)));
@@ -92,7 +94,7 @@ public sealed class DataExportService
 
         using (var historyWriter = new StreamWriter(historyCsvPath))
         {
-            historyWriter.WriteLine("Id,LogId,EditedAt,Date,Summary,PreviousNotes,PreviousLabReportFileName,PreviousHasPdf");
+            historyWriter.WriteLine("Id,LogId,EditedAt,Date,Summary,PreviousNotes,PreviousReadinessScore,PreviousIsPhysicallyReady,PreviousLabReportFileName,PreviousHasPdf");
             foreach (var entry in history)
             {
                 int sepIdx = entry.DisplayText.IndexOf(" - ", StringComparison.Ordinal);
@@ -105,6 +107,8 @@ public sealed class DataExportService
                     CsvEscape(datePart),
                     CsvEscape(entry.Summary),
                     CsvEscape(entry.PreviousNotes),
+                    entry.PreviousReadinessScore?.ToString(CultureInfo.InvariantCulture) ?? "",
+                    entry.PreviousIsPhysicallyReady?.ToString() ?? "",
                     CsvEscape(entry.PreviousLabReportFileName ?? ""),
                     entry.PreviousHasPdf));
             }

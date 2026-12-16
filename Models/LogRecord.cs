@@ -27,6 +27,8 @@ namespace DadPlanner2.Models
         public int ProgMotility { get; set; } = 0;
         public double PhLevel { get; set; } = 0.0;
         public string Notes { get; set; } = "";
+        public int? ReadinessScore { get; set; }
+        public bool? IsPhysicallyReady { get; set; }
         public bool HasPdf { get; set; }
         [System.Text.Json.Serialization.JsonIgnore]
         public string? LabReportFileName { get; set; }
@@ -43,6 +45,11 @@ namespace DadPlanner2.Models
                 
                 parts.Add($"Vol: {Volume}");
                 parts.Add($"Releases: {ReleaseCount} ({VolumeConfidence})");
+
+                if (ReadinessScore.HasValue)
+                    parts.Add($"Readiness: {ReadinessScore}/5");
+                else if (IsPhysicallyReady.HasValue)
+                    parts.Add($"Readiness: {(IsPhysicallyReady.Value ? "Ready" : "Not ready")}");
                 
                 if (HeatFlag > 0) 
                     parts.Add($"Temp L{HeatFlag}");

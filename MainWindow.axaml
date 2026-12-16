@@ -666,6 +666,13 @@
                             <TextBlock Text="• Navigation: The top header gives you quick access to this manual, your 90-day PDF medical summary, manual logging, and system settings." TextWrapping="Wrap" Foreground="#ccc" Margin="10,0,0,0"/>
                             <TextBlock Text="• Data Grid: Your event log, sorted descending. Shows timestamps, mode badges, volume tiers, active supplements, and quick action buttons (PDF, EDIT, PURGE)." TextWrapping="Wrap" Foreground="#ccc" Margin="10,0,0,0"/>
 
+                            <!-- Recent updates -->
+                            <Border BorderBrush="#333" BorderThickness="0,0,0,1" Padding="0,0,0,5" Margin="0,10,0,0">
+                                <TextBlock Text="Recent Updates: GitHub Updates &amp; Desktop Launchers" Foreground="#007acc" FontWeight="Bold" FontSize="16"/>
+                            </Border>
+                            <TextBlock Text="• Check for updates on demand in Settings → Check &amp; Install GitHub Update. Source checkouts update from main only when the checkout is clean and can fast-forward; installed builds download the matching platform release, verify its SHA-256 digest, then restart with the update." TextWrapping="Wrap" Foreground="#ccc"/>
+                            <TextBlock Text="• On Linux, run dadplanner-2-install-desktop.sh to add Dad Planner 2 to your application menu with its own icon and taskbar/dock identity. The installer supports source checkouts and extracted Linux release packages; run it again if you move the application folder." TextWrapping="Wrap" Foreground="#ccc" Margin="10,0,0,0"/>
+
                             <!-- Section 2: Logging a Session -->
                             <Border BorderBrush="#333" BorderThickness="0,0,0,1" Padding="0,0,0,5" Margin="0,10,0,0">
                                 <TextBlock Text="2. Logging Controls &amp; Parameters" Foreground="#007acc" FontWeight="Bold" FontSize="16"/>

@@ -55,6 +55,10 @@ jobs:
             -p:PublishSingleFile=true \
             -p:Version="$version" \
             --output publish
+          if [[ "${{ matrix.rid }}" == linux-* ]]; then
+            cp dadplanner-2-install-desktop.sh publish/
+            cp Assets/delta_icon.png publish/
+          fi
           python -c "import shutil; shutil.make_archive('DadPlanner2-${{ matrix.rid }}', 'zip', 'publish')"
           gh release upload "$GITHUB_REF_NAME" "DadPlanner2-${{ matrix.rid }}.zip" --repo "$GITHUB_REPOSITORY"
 

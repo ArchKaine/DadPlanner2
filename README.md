@@ -158,14 +158,13 @@ dadplanner-2-run.bat
 
 **Fedora/Nobara application-menu launcher:**
 
-From the repository root, install a user-local `.desktop` entry:
+From the repository root, install a user-local `.desktop` entry (or run the same installer from an extracted Linux release package):
 
 ```bash
 ./dadplanner-2-install-desktop.sh
-
 ```
 
-The entry is written to `${XDG_DATA_HOME:-~/.local/share}/applications`, so no root access is required. It launches the repository's existing pre-flight script in a terminal, which checks for the .NET 10 SDK, restores dependencies, and starts the application. If the repository is moved, rerun the installer to refresh the stored path.
+The entry is written to `${XDG_DATA_HOME:-~/.local/share}/applications`, so no root access is required. It installs the app icon and identifies the application window so desktop environments can show and group it correctly in the taskbar or dock. Source checkouts launch through the pre-flight script; extracted release packages launch the self-contained app directly. If the application directory is moved, rerun the installer to refresh the stored path.
 
 **Updating from GitHub:**
 

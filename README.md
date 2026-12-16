@@ -2,17 +2,21 @@
 
 <img width="2140" height="1259" alt="DP2-2026-09-18_08-53" src="https://github.com/user-attachments/assets/0e192d23-002b-492a-afad-bfd3e96fd4fc" />
 
-Dad-Planner 2 is an offline-first desktop app for logging sexual activity, personal reproductive-health observations, and clinical test results. It is built for people who want detailed local records for topics that ordinary calendar apps do not cover well, such as semen-analysis appointments (including OHSU protocols), prostate-health routines, supplement tracking, and personal activity patterns.
+This software is for guys like me who want to become dads and would rather keep their reproductive-health telemetry out of the hands of people whose idea of “personalized” is a targeted ad.
 
-The project is personal: its creator hopes to become a dad, though that is still uncertain at the time of writing. DP2 was built for others who want to take control of their own records. It supports recurring health cycles and captures thermal stress, personalized biometrics, diurnal and supplement-saturation patterns, clinical variables, and local statistical analysis. Sensitive records stay on your machine. Wishing you the best of luck—and more than a few “swimmers” jokes.
+Standard calendar apps are not built for strict semen-analysis protocols, baseline prostate routines, supplement experiments, thermal stress, or the deep, complicated business of getting the old ballistics back on target. When you need to track OHSU-style clinical requirements and actual biological patterns, you need precise data. More importantly, you need that data kept completely offline.
 
-DP2 is the second-generation version of the project. It replaces the original web wrapper with a compiled C# desktop app built on Avalonia.
+Even if I cannot become a dad—which is still up in the air as of this writing—this is my contribution to everyone who wants to try. I wish you the best of luck and more than a few “swimmers” jokes.
+
+Dad-Planner 2 is a highly over-engineered, offline-first sexual-frequency, biological-baseline, and clinical tracker. It enforces routine health cycles, captures thermal stress, bespoke biometrics, diurnal patterns, supplement saturation, and local statistical analysis. It does all that while keeping your most private biological data on your own machine.
+
+DP2 is the second-generation build. It discards the original web-wrapper approach for a compiled C# desktop app built on Avalonia.
 
 ## Contents
 
-- [Project values and privacy](#project-values-and-privacy)
+- [The open-source manifesto](#the-open-source-manifesto)
 - [What the app tracks](#what-the-app-tracks)
-- [Technology and dependencies](#technology-and-dependencies)
+- [The over-engineered stack](#the-over-engineered-stack)
 - [Repository layout](#repository-layout)
 - [Install and run](#install-and-run)
 - [Updates and releases](#updates-and-releases)
@@ -21,9 +25,9 @@ DP2 is the second-generation version of the project. It replaces the original we
 - [Build and publish](#build-and-publish)
 - [Interpretation and safety](#interpretation-and-safety)
 
-## Project values and privacy
+## The open-source manifesto
 
-DP2 is open source. If you find a bug, open an issue; if you want to contribute, fork the repository and open a pull request. The project commits to:
+DP2 is open source. Find a bug? Open an issue. Want to contribute? Fork the repo and start coding. This is where the project draws a line in the sand:
 
 - No ads or sponsored content.
 - No paywalls, subscriptions, or freemium features.
@@ -31,17 +35,17 @@ DP2 is open source. If you find a bug, open an issue; if you want to contribute,
 - No forced logins or cloud dependencies.
 - No support for proprietary, closed-source forks.
 
-The project aims to keep the main repository free of unnecessary software clutter. If you see a feature that would genuinely improve men's health or fertility tracking, write the code and open a pull request.
+The main repository stays clean of modern software cruft. If you spot a feature that genuinely improves men's health or fertility tracking, write the code, open a pull request, and let the rest of the swimmers in.
 
 ## What the app tracks
 
 ### Events, biometrics, and clinical data
 
-- **Biometric capacity calibration:** Enter sonographic length, width, and height measurements. DP2 applies the Lambert formula (`L × W × H × 0.71`) to estimate bilateral volume, then uses that value to scale its senescence-decay curve and maximum-gap thresholds instead of relying on a generic 30 mL reference.
-- **Telemetry HUD:** Shows time since the most recent event, rolling average and maximum event gaps, and a four-phase model: Recharging, Optimal Viability, Extended Reserve, and Viability Fading.
-- **Configurable boundaries:** Set a minimum “Floor” (the minimum refractory interval intended to avoid volume depletion) and a maximum “Ceiling” for hours between routine maintenance.
-- **Senescence alert:** This hardware-level behavioral alert uses a full-screen, flashing overlay. By default, a gap longer than 144 hours triggers it and blocks interaction until dismissed.
-- **Four event modes:** Maintenance (solo, blue), Playtime (recreational, purple), Baby-Making (conception, green), and Clinical-Lab (medical baseline, slate) each have dedicated logging behavior.
+- **Biometric capacity calibration:** Enter sonographic length, width, and height measurements. DP2 applies the Lambert formula (`L × W × H × 0.71`) to estimate your bilateral volume, then uses that value to scale its senescence-decay curve and maximum-gap thresholds instead of relying on a generic 30 mL reference.
+- **Dynamic telemetry HUD:** Shows time since the most recent event, rolling averages, and maximum endurance gaps across four biological phases: Recharging, Optimal Viability, Extended Reserve, and Viability Fading.
+- **Configurable boundary thresholds:** Set your own clinical “Floor” (the minimum refractory interval intended to avoid volume depletion) and “Ceiling” (the maximum hours between routine maintenance).
+- **Senescence klaxon:** A hardware-level behavioral alert. By default, a gap longer than 144 hours triggers a full-screen flashing overlay that refuses to be ignored until dismissed.
+- **Quad-state logging:** Maintenance (solo, blue), Playtime (recreational, purple), Baby-Making (conception, green), and Clinical-Lab (medical baseline, slate) get dedicated logging behavior.
 - **Clinical measurements:** Record clinical volume (mL), concentration (M/mL), total motility (%), progressive motility (%), morphology (%), and pH.
 - **Lab-report PDF vault:** Attach original lab PDFs to records. Files are stored as SQLite BLOBs and can be opened through the operating system's document viewer.
 - **Pre-log context:** Track subjective volume, release count, volume confidence, a four-level Thermal Stress Index, and notes about context or symptoms.
@@ -73,10 +77,10 @@ The project aims to keep the main repository free of unnecessary software clutte
 - **Immutable edit history:** Editing a log creates a snapshot in `LogEditHistory` with what changed, when it changed, and the previous values. The edit dialog lets you inspect and restore snapshots.
 - **Automatic backups:** SQLite WAL mode and busy-timeout protection help avoid database locks. On exit, if data changed, DP2 creates a transactionally consistent backup with SQLite's `VACUUM INTO` and retains the newest 10 files.
 - **Pre-migration snapshots:** The app creates a database snapshot before schema migrations or column additions.
-- **Stealth Mode:** Press the `Escape` hardware keybinding to apply a hardware-accelerated Avalonia blur across the entire UI and obscure sensitive information from nearby viewers.
-- **Sandbox Mode:** Swap the live database into a backup partition and view 300 procedurally generated, biologically weighted fake records. Turning Sandbox Mode off restores the real database.
+- **Stealth Mode:** Press `Escape` to apply a hardware-accelerated Avalonia blur across the entire UI. It is a panic button for screensharing, nosy desk mates, or poor life decisions in public.
+- **Sandbox Mode:** Swap the live database into a backup partition and view 300 procedurally generated, biologically weighted fake records. Turn it off and your real data comes back, with no awkward demo residue.
 
-## Technology and dependencies
+## The over-engineered stack
 
 | Area | Technology |
 | --- | --- |
@@ -118,7 +122,7 @@ The launch scripts are intended for a source checkout. They resolve their own lo
 ### Prerequisites
 
 - .NET SDK 10.0 or later.
-- On Linux, WebKit2GTK is not required. The app uses native Avalonia rendering through Skia.
+- On Linux, WebKit2GTK is not required. DP2 renders natively through Avalonia and Skia instead of dragging a browser around with it.
 
 Clone the repository:
 
@@ -137,7 +141,7 @@ Use the launcher for your operating system:
 ./dadplanner-2-run.sh
 ```
 
-**macOS:** Apple's Gatekeeper flags unsigned scripts by default. Grant execute permission and clear the quarantine flag before running:
+**macOS:** Apple's Gatekeeper flags unsigned scripts by default, so give the launcher permission and clear the quarantine flag:
 
 ```bash
 chmod +x dadplanner-2-run.command
@@ -185,7 +189,7 @@ Source-checkout updates use `main`; installed builds update when a newer public 
 
 ## Data and backups
 
-DP2 creates `inventory.db` under the platform-specific application-data directory selected by .NET:
+DP2 creates `inventory.db` under the platform-specific application-data directory selected by .NET. The app has no cloud copy of this data, because the only person who should be looking at it is you:
 
 | Platform | Typical database directory |
 | --- | --- |
@@ -231,8 +235,8 @@ To publish update packages, push a semantic-version tag such as `v1.0.0`. The `P
 
 ## Interpretation and safety
 
-Dad Planner 2 organizes personal observations. It does not diagnose infertility, assess medical risk, or establish that a supplement caused an outcome. Recovery gaps, saturation percentages, Thermal Shadow filtering, pharmacokinetic curves, and supplement comparisons are observational calculations; their quality depends on consistent logging and adequate samples.
+Dad Planner 2 organizes personal observations. It does not diagnose infertility, assess medical risk, declare you fertile, or establish that a supplement caused an outcome. Recovery gaps, saturation percentages, Thermal Shadow filtering, pharmacokinetic curves, and supplement comparisons are observational calculations; their quality depends on consistent logging and adequate samples.
 
 Readiness check-ins are self-reported, and rebound estimates are derived from logged outcomes. Neither is a clinical assessment. Discuss clinical values and attached reports with a qualified medical professional.
 
-The local database contains sensitive health information. Protect the operating-system account, backups, exported files, and any artifacts you publish.
+The local database contains sensitive health information. Protect the operating-system account, backups, exported files, and any screenshots you publish. If a stranger can reach the data, a “swimmers” joke is probably the least of your problems.

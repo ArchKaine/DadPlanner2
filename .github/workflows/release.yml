@@ -6,17 +6,21 @@ on:
       - "v*"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - run: dotnet test Tests/DadPlanner2.Tests.csproj --configuration Release
+      - name: Check out tagged source
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" source
+      - name: Run tests
+        working-directory: source
+        run: dotnet test Tests/DadPlanner2.Tests.csproj --configuration Release
+      - name: Create draft release
+        run: gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
 
   build:
     needs: test
@@ -34,12 +38,14 @@ jobs:
             rid: osx-arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Publish self-contained application
+      - name: Check out tagged source
         shell: bash
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://github.com/$GITHUB_REPOSITORY.git" source
+      - name: Publish and upload package
+        shell: bash
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version="${GITHUB_REF_NAME#v}"
           dotnet publish DadPlanner2.csproj \
@@ -49,27 +55,14 @@ jobs:
             -p:PublishSingleFile=true \
             -p:Version="$version" \
             --output publish
-      - name: Package release asset
-        shell: bash
-        run: |
           python -c "import shutil; shutil.make_archive('DadPlanner2-${{ matrix.rid }}', 'zip', 'publish')"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DadPlanner2-${{ matrix.rid }}
-          path: DadPlanner2-${{ matrix.rid }}.zip
-          if-no-files-found: error
+          gh release upload "$GITHUB_REF_NAME" "DadPlanner2-${{ matrix.rid }}.zip"
 
-  release:
+  publish:
     needs: build
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: DadPlanner2-*
-          merge-multiple: true
-      - name: Create GitHub release
+      - name: Publish release after all assets upload
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" ./*.zip --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false

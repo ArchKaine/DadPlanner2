@@ -1000,7 +1000,7 @@
 
         <!-- SETTINGS MODAL -->
         <Border IsVisible="{Binding IsSettingsOpen}" Background="#B2000000" ZIndex="100">
-            <Border Background="#1e1e1e" BorderBrush="#444" BorderThickness="1" CornerRadius="8" Width="550" Padding="25" VerticalAlignment="Center" HorizontalAlignment="Center" BoxShadow="0 10 30 0 #A8000000">
+            <Border Background="#1e1e1e" BorderBrush="#444" BorderThickness="1" CornerRadius="8" Width="760" MaxWidth="900" Padding="25" VerticalAlignment="Center" HorizontalAlignment="Center" BoxShadow="0 10 30 0 #A8000000">
                 <ScrollViewer MaxHeight="700" VerticalScrollBarVisibility="Auto">
                     <StackPanel Spacing="20">
                     <Grid>
@@ -1037,11 +1037,13 @@
 
                     <StackPanel Spacing="10">
                         <TextBlock Text="Clinical Blackout Window" FontWeight="Bold"/>
-                        <Grid ColumnDefinitions="*, *, Auto, Auto">
-                            <CalendarDatePicker Grid.Column="0" SelectedDate="{Binding AppointmentDate}" HorizontalAlignment="Stretch" Margin="0,0,5,0"/>
-                            <TimePicker Grid.Column="1" SelectedTime="{Binding AppointmentTime}" HorizontalAlignment="Stretch" Margin="5,0,10,0"/>
-                            <Button Grid.Column="2" Content="Lock" Command="{Binding SetAppointmentCommand}" Background="#007acc" Foreground="White" Margin="0,0,5,0"/>
-                            <Button Grid.Column="3" Content="Clear" Command="{Binding ClearAppointmentCommand}" Background="#555" Foreground="White"/>
+                        <Grid ColumnDefinitions="*, *" RowDefinitions="Auto, Auto">
+                            <CalendarDatePicker Grid.Row="0" Grid.Column="0" SelectedDate="{Binding AppointmentDate}" HorizontalAlignment="Stretch" Margin="0,0,5,0"/>
+                            <TimePicker Grid.Row="0" Grid.Column="1" SelectedTime="{Binding AppointmentTime}" HorizontalAlignment="Stretch" Margin="5,0,0,0"/>
+                            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+                                <Button Content="Lock" Command="{Binding SetAppointmentCommand}" Background="#007acc" Foreground="White"/>
+                                <Button Content="Clear" Command="{Binding ClearAppointmentCommand}" Background="#555" Foreground="White"/>
+                            </StackPanel>
                         </Grid>
                     </StackPanel>
 

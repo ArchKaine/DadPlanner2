@@ -180,7 +180,11 @@ Start the check manually from **Settings → Check & Install GitHub Update**. Th
 
 Source-checkout updates use `main`; installed builds update when a newer public release is available. The release workflow runs when a `v*` version tag is pushed. It tests the tagged source, builds packages for Linux x64, Windows x64, macOS x64, and macOS ARM64, and attaches them to a GitHub Release. Linux packages include the desktop-launcher installer and icon.
 
-### Recent updates (v1.0.5)
+### Recent updates (v1.0.6)
+
+- **Settings layout:** Widen the settings dialog and give the clinical blackout date/time controls and actions more room to prevent overlap.
+
+### Previous updates (v1.0.5)
 
 - **Dual-track readiness and activity:** Track optional 1–5 readiness self-checks alongside event cadence. The dashboard and 90-day report distinguish self-reported or observed rebound estimates from behavioral event gaps. Check-ins are stored in the local log and included in exports.
 - **Linux desktop integration:** Add Dad Planner 2 to the application menu with its own icon and window identity. The installer works from a source checkout or an extracted Linux release package.
